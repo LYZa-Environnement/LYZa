@@ -3293,7 +3293,7 @@ function ptPost(R, o) {
       var nm = pr ? (pr.toponyme || pr.nom || pr.cpx_toponyme_de_cours_d_eau || '') : '';
       nm = nm || 'cours d\u2019eau sans nom'; rv[nm] = (rv[nm] || 0) + e.n;
     });
-    out.rivers = Object.keys(rv).map(function (k2) { return { nom: k2, share: rv[k2] / n }; }).sort(function (a, b) { return b.share - a.share; });
+    out.rivers = Object.keys(rv).map(function (k2) { return { nom: k2, share: rv[k2] / n }; }).filter(function (q) { return q.share >= 0.005; }).sort(function (a, b) { return b.share - a.share; });
   } else {
     // zone d'alimentation : lithologies d'origine, part infiltrée près du point, pressions situées dans la zone
     var lit = {}, near = 0;
@@ -3442,11 +3442,16 @@ function ptHtml() {
   var hi = R.gwHi ? R.gwHi[o.i0] : NaN;
   if (hi === hi && hi < 0.3) h += '<p class="note warn">Nappe peu guidée par le relief ici (Hi = ' + fmtNum(hi, 2) + ') : les lignes d\u2019écoulement souterraines peuvent s\u2019écarter de celles de surface.</p>';
   if (r.by[3] || r.by[5]) h += '<p class="note warn">' + fmtNum(100 * ((r.by[3] || 0) + (r.by[5] || 0)) / o.n, 0) + ' % des particules quittent la zone calculée : calculez une emprise plus large pour suivre tout le trajet.</p>';
-  h += '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center"><button class="chip" id="ptAnim">' + (PT.anim ? 'Arrêter l\u2019animation' : 'Animer les particules') + '</button><span class="hint" id="ptClock" style="margin:0"></span><button class="chip" id="ptExp">Exporter (GeoJSON)</button></div>';
-  h += '<p class="hint">Marche aléatoire de ' + fmtInt(o.n) + ' particules dans la nappe modélisée (Dupuit, régime permanent) : chaque particule suit les lignes d\u2019écoulement et choisit au hasard sa maille aval en proportion du flux. Sa position dans l\u2019épaisseur de la nappe est suivie : l\u2019eau infiltrée s\u2019ajoute au sommet, et là où la nappe déborde, c\u2019est le sommet de la colonne (l\u2019eau infiltrée le plus près) qui ressort ; l\u2019eau venue de plus loin, plus profonde, rejoint les cours d\u2019eau. Temps : vitesse de pore = flux / (porosité de drainage × épaisseur saturée), porosité ' + fmtNum(100 * o.at.ne, 1) + ' % au point (onglet Analyse, carte « Nappe modélisée »). Calcul en ' + fmtInt(r.ms) + ' ms.</p>';
+  h += '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center"><button class="chip" id="ptZoom">Zoomer sur les particules</button><button class="chip" id="ptAnim">' + (PT.anim ? 'Arrêter l\u2019animation' : 'Animer les particules') + '</button><span class="hint" id="ptClock" style="margin:0"></span><button class="chip" id="ptExp">Exporter (GeoJSON)</button></div>';
+  h += '<p class="hint">Marche aléatoire de ' + fmtInt(o.n) + ' particules dans la nappe modélisée (Dupuit, régime permanent) : chaque particule suit les lignes d\u2019écoulement et choisit au hasard sa maille aval en proportion du flux. Sa position dans l\u2019épaisseur de la nappe est suivie : l\u2019eau infiltrée s\u2019ajoute au sommet, et là où la nappe déborde, c\u2019est le sommet de la colonne (l\u2019eau infiltrée le plus près) qui ressort ; l\u2019eau venue de plus loin, plus profonde, rejoint les cours d\u2019eau. Temps : vitesse de pore = flux / (porosité de drainage × épaisseur saturée), porosité ' + fmtNum(100 * o.at.ne, 1) + ' % au point (onglet Analyse, carte « Nappe modélisée »). Dans le socle, l\u2019eau échange avec la matrice peu perméable : l\u2019âge mesuré par des traceurs (CFC, tritium) est en général plus élevé que ce temps. Calcul en ' + fmtInt(r.ms) + ' ms.</p>';
   return h;
 }
 function ptUpdate() { var el = $('ptSec'); if (el) el.innerHTML = ptHtml(); }
+function ptZoom() {
+  var r = PT.res, R = S.R; if (!r || r.err || !R) return;
+  var b = r.o.box, bo = L.latLngBounds([pxLL(R.G, b[0], b[1]), pxLL(R.G, b[0] + b[2], b[1] + b[3])]).pad(0.3), ins = $('insp'), wide = !ins.hidden && window.innerWidth > 760;
+  map.fitBounds(bo, { maxZoom: 17, paddingTopLeft: [20, 20], paddingBottomRight: [wide ? ins.offsetWidth + 30 : 20, 20] });
+}
 function ptExport() {
   var r = PT.res, R = S.R; if (!r || r.err || !R) return;
   var pt = function (ll, props) { return { type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: [+ll[1].toFixed(6), +ll[0].toFixed(6)] } }; };
@@ -3462,6 +3467,7 @@ function ptBind() {
     var b = e.target.closest('button[data-pt]');
     if (b) { if (b.dataset.pt === 'off') ptOff(); else ptRun(b.dataset.pt); return; }
     if (e.target.id === 'ptAnim') { ptAnimate(); return; }
+    if (e.target.id === 'ptZoom') { ptZoom(); return; }
     if (e.target.id === 'ptExp') ptExport();
   });
 }
