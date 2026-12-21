@@ -2486,7 +2486,7 @@ function initInspector() {
     }
     var sb = e.target.closest('button[data-snap]');
     if (sb) { FLOW.snap = sb.dataset.snap === '1'; store('flowSnap', FLOW.snap); computeFlow(); return; }
-    if (e.target.id === 'flowZoom' && FLOW.res && FLOW.res.up && FLOW.res.up.length) { map.fitBounds(L.polygon(FLOW.res.up).getBounds().extend(L.polyline(FLOW.res.path).getBounds()), { padding: [30, 30] }); return; }
+    if (e.target.id === 'flowZoom' && FLOW.res && FLOW.res.up && FLOW.res.up.length) { var ins = $('insp'), wide = ins && !ins.hidden && window.innerWidth > 760; map.fitBounds(L.polygon(FLOW.res.up).getBounds().extend(L.polyline(FLOW.res.path).getBounds()), { paddingTopLeft: [30, 30], paddingBottomRight: [wide ? ins.offsetWidth + 40 : 30, 30] }); return; }
     if (e.target.id === 'flowExp') exportFlow();
   });
   map.on('mousemove', onHover);
