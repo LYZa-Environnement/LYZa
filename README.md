@@ -654,26 +654,25 @@ principal si le navigateur refuse le worker).
   du voisinage (talweg réel du MNT, le tracé BD TOPO pouvant s'en écarter) ;
   depuis un versant, un bouton trace le bassin du cours d'eau au point de
   jonction.
-- **Nappe modélisée** (`nappe.js`, commande `nappe` du worker) : nappe libre
-  permanente de Dupuit (esprit du GroundwaterDupuitPercolator de Landlab,
-  Litwin et al.) : recharge cumulée en écoulement multidirectionnel puis
-  intégration implicite de l'aval vers l'amont depuis les cours d'eau (nappe
-  au lit) et le littoral (0,5 m NGF), aquifère d'épaisseur b parallèle au
-  relief, débordement = zones saturées. K, b et recharge par lithologie
-  affleurante (BDLISA + altérites), modifiables ; socle calé sur Abhervé et
-  al. (HESS 2023, K/R 1 400–19 700, b = 30 m). Contrôle Hub'Eau (57
-  piézomètres) et zones humides OFB : renforce par défaut les zones saturées
-  ESU (48 % des ZH probables à < 1 m contre 3 % ailleurs) ; la zone non
-  saturée ESO reste par défaut la hauteur au-dessus du drain, mieux corrélée
-  aux piézomètres (ρ 0,62 contre 0,43), le modèle étant une option.
+- **Nappe modélisée** (`nappe.js`, commandes `nappe` et `calib` du worker) :
+  nappe libre 2D permanente de Dupuit, aquifère d'épaisseur b parallèle au
+  relief, résurgence partout où la nappe atteint le sol, mer à 0,48 m NGF ;
+  cours d'eau non imposés (principe MODFLOW + DRAIN de Géosciences Rennes :
+  Gauvain 2022, Abhervé et al. 2023). Volumes finis à 4 voisins, relaxation
+  projetée multi-échelle ; à 2 cm près (médiane) de la solution convergée. K, b, recharge et
+  porosité par lithologie (BDLISA + altérites) ; dunes calées sur
+  Agon-Coutainville ; bouton de calage de K sur le réseau (Dso = Dos,
+  retenu si l'écart est ≤ 3 mailles). Contrôle Hub'Eau en cote NGF :
+  29 ouvrages ≤ 30 m, écart médian 0,8 m, ρ 0,87 (hauteur au-dessus du
+  drain : 3,6 m, ρ 0,75). Sert par défaut à la zone non saturée ESO et aux
+  zones saturées ESU.
 - **Trajet souterrain** (`particles.js`, commande `track` du worker) : 2 000
   particules en marche aléatoire dans la nappe modélisée, vers l'aval
   (résurgences, cours d'eau, temps de séjour) ou l'amont (zone
   d'alimentation, âge). Position verticale suivie par fraction de flux :
   recharge au sommet, débordement prélevé au sommet. Temps = ne·h·surface /
-  débit, ne par lithologie (valeurs génériques modifiables). Tests : bilan
-  de masse 3e-8, temps à moins de 1,5 % de la solution analytique, dualité
-  aval/amont dans le bruit d'échantillonnage. Régime permanent, pompages
+  débit, ne par lithologie (valeurs génériques modifiables). Tests : temps
+  à moins de 3 % de la solution analytique, dualité aval/amont à 3 % près. Régime permanent, pompages
   non représentés, pas encore confronté à des âges ou sources mesurés.
 - **Mailles** : budget de pixels selon l'appareil (6,4 M sur ordinateur,
   2,6 M sur téléphone) ; Manche entière jusqu'à 50 m ; 25 m sur la vue
