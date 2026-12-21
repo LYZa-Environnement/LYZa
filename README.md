@@ -654,6 +654,18 @@ principal si le navigateur refuse le worker).
   du voisinage (talweg réel du MNT, le tracé BD TOPO pouvant s'en écarter) ;
   depuis un versant, un bouton trace le bassin du cours d'eau au point de
   jonction.
+- **Nappe modélisée** (`nappe.js`, commande `nappe` du worker) : nappe libre
+  permanente de Dupuit (esprit du GroundwaterDupuitPercolator de Landlab,
+  Litwin et al.) : recharge cumulée en écoulement multidirectionnel puis
+  intégration implicite de l'aval vers l'amont depuis les cours d'eau (nappe
+  au lit) et le littoral (0,5 m NGF), aquifère d'épaisseur b parallèle au
+  relief, débordement = zones saturées. K, b et recharge par lithologie
+  affleurante (BDLISA + altérites), modifiables ; socle calé sur Abhervé et
+  al. (HESS 2023, K/R 1 400–19 700, b = 30 m). Contrôle Hub'Eau (57
+  piézomètres) et zones humides OFB : renforce par défaut les zones saturées
+  ESU (48 % des ZH probables à < 1 m contre 3 % ailleurs) ; la zone non
+  saturée ESO reste par défaut la hauteur au-dessus du drain, mieux corrélée
+  aux piézomètres (ρ 0,62 contre 0,43), le modèle étant une option.
 - **Mailles** : budget de pixels selon l'appareil (6,4 M sur ordinateur,
   2,6 M sur téléphone) ; Manche entière jusqu'à 50 m ; 25 m sur la vue
   actuelle, avec 2,5 km de marge calculée pour les écoulements et
