@@ -235,7 +235,7 @@ table.tt tr{cursor:pointer}
       <div class="brand"><span class="brand-mark">LYZa</span><span>Vulnérabilité des eaux · Manche</span></div>
       <nav class="sitenav"><a href="./">← Site LYZa</a><a href="./lyza-cartes.html">LYZa Cartes</a><a href="./lyza-maillage.html">LYZa Maillage</a></nav>
       <h1>Vulnérabilité des eaux du territoire</h1>
-      <p class="subtitle">Évaluation multicritère à l'échelle du département : milieu physique, pressions et enjeux de protection.</p>
+      <p class="subtitle">Évaluation multicritère à l'échelle du département : milieu physique et pressions.</p>
       <div class="seg" role="group" aria-label="Compartiment étudié">
         <button id="cmpESO" aria-pressed="true">Eaux souterraines</button>
         <button id="cmpESU" aria-pressed="false">Eaux superficielles</button>
@@ -281,7 +281,6 @@ table.tt tr{cursor:pointer}
             <button data-out="G" aria-pressed="true">Synthèse</button>
             <button data-out="V" aria-pressed="false">Intrinsèque</button>
             <button data-out="P" aria-pressed="false">Pressions</button>
-            <button data-out="E" aria-pressed="false">Enjeux</button>
           </div>
           <div class="row" style="margin-top:8px;gap:8px;align-items:flex-start">
             <button class="chip" id="facBtn" aria-pressed="false" style="flex:none">Facteurs explicatifs</button>
@@ -297,6 +296,10 @@ table.tt tr{cursor:pointer}
           <div class="row" style="margin-top:8px">
             <label for="opac">Opacité</label>
             <input type="range" id="opac" min="20" max="100" value="75" style="flex:1;accent-color:var(--accent)">
+          </div>
+          <div class="row" style="margin-top:8px;gap:8px;align-items:flex-start">
+            <button class="chip" id="enjBtn" aria-pressed="false" style="flex:none">Captages, périmètres, baignades</button>
+            <span class="hint" style="margin:0">Enjeux de protection, pour consultation.</span>
           </div>
           <p class="hint">Cliquez n'importe où sur la carte, ou sur un point (ICPE, station, captage…), pour ouvrir l'inspecteur : valeurs, facteurs qui les expliquent, pressions et enjeux à proximité.</p>
         </div>
@@ -346,9 +349,8 @@ table.tt tr{cursor:pointer}
 
         <div class="card">
           <h2>Synthèse</h2>
-          <label class="tog"><input type="checkbox" id="useE" checked> <span><b>Prendre en compte les enjeux de protection</b><br><span class="hint" style="margin:0">Décochez pour une synthèse « milieu + pressions » seulement. La carte des enjeux reste consultable.</span></span></label>
           <div id="synthList"></div>
-          <p class="hint">La synthèse combine la vulnérabilité du milieu, les pressions qui s'y exercent et, si la case est cochée, les enjeux à protéger (captages, périmètres, usages).</p>
+          <p class="hint">La synthèse combine la vulnérabilité du milieu et les pressions qui s'y exercent. Les enjeux de protection n'entrent dans aucun calcul.</p>
         </div>
 
         <details class="card" id="advCard">
@@ -1929,11 +1931,11 @@ var PRESS = {
   ESO: [{ id: 'icpe', w: 45, label: 'Installations classées', sub: 'Régime, Seveso, IED, élevages, carrières' }, { id: 'step', w: 15, label: "Stations d'épuration", sub: 'Capacité nominale (EH)' }, { id: 'diff', w: 40, label: 'Pressions diffuses', sub: 'Cultures, élevage, urbanisation (CLC)' }],
   ESU: [{ id: 'step', w: 40, label: "Stations d'épuration", sub: 'Capacité nominale (EH)' }, { id: 'icpe', w: 25, label: 'Installations classées', sub: 'Régime, Seveso, IED, élevages' }, { id: 'diff', w: 35, label: 'Pressions diffuses', sub: 'Cultures, élevage, urbanisation (CLC)' }]
 };
-var SYN = [{ id: 'V', w: 60, label: 'Vulnérabilité intrinsèque' }, { id: 'P', w: 25, label: 'Pressions' }, { id: 'E', w: 15, label: 'Enjeux de protection' }];
+var SYN = [{ id: 'V', w: 70, label: 'Vulnérabilité intrinsèque' }, { id: 'P', w: 30, label: 'Pressions' }];
 
 var S = {
   cmp: 'ESO', ext: 'dep', out: 'G', cls: 'q', opac: 0.75, sigma: 1000, crit: null,
-  W: store('W') || {}, R: null, noE: store('noE') === true
+  W: store('W') || {}, R: null
 };
 function wOf(cmp, kind, id, def) { var k = cmp + '.' + kind + '.' + id; return S.W[k] != null ? S.W[k] : def; }
 function setW(cmp, kind, id, v) { S.W[cmp + '.' + kind + '.' + id] = v; store('W', S.W); }
@@ -2102,21 +2104,10 @@ async function ensureData(R, steps) {
   await vec('aep', "Ouvrages d'eau potable — BNPE", function (d) { R.aep = d; return fmtInt(d.length) + ' ouvrages'; });
   await vec('baignade', 'Sites de baignade', function (d) { R.baign = d; return fmtInt(d.length) + ' sites'; });
   if ($('useCarteaux').checked) await vec('carteaux', 'PPI / PPR — Cart\u2019Eaux (compte ARS)', function (d) { R.ppcM = rasterPolys(G, d, function () { return 1; }, new Uint8Array(G.N)); return fmtInt(d.length) + ' périmètres'; });
-  // distances aux points d'enjeu
-  async function distTo(feats, filter) {
-    var m = new Uint8Array(G.N), n = 0;
-    (feats || []).forEach(function (f) { if (filter && !filter(f.properties)) return; var c = f.geometry.coordinates, k = G.idx(c[0], c[1]); if (k >= 0) { m[k] = 1; n++; } });
-    if (!n) return null;
-    return (await Work.run({ cmd: 'dist', mask: m, w: G.w, h: G.h, res: G.res })).d;
-  }
-  if (!R.enj) {
-    var dAepS = await distTo((R.aep || []).filter(function (f) { return f.properties.precis && f.properties.milieu === 'SOUT'; }).concat(R.aacPts || []));
-    var dAepSurf = await distTo(R.aep, function (p) { return p.precis && p.milieu !== 'SOUT'; });
-    var dBaign = await distTo(R.baign);
-    computeEnjeux(R, dAepS, dAepSurf, dBaign);
-  }
+  // enjeux de protection : consultation seulement (listes et couches), aucun calcul de note
+  if (R.dSea && !R.dSea16) { var ds = new Uint16Array(G.N); for (var q = 0; q < G.N; q++) ds[q] = Math.min(65535, Math.round(R.dSea[q])); R.dSea16 = ds; R.dSea = null; }
   // pressions ponctuelles
-  st = steps.add('press', 'Pressions et enjeux');
+  st = steps.add('press', 'Pressions');
   await computePressures(R);
   st.ok();
 }
@@ -2199,17 +2190,16 @@ function weightsOf(R, cmp) {
     return { def: p, id: p.id, a: pressArr(R, cmp, p.id), w: ok ? wOf(cmp, 'p', p.id, p.w) : 0 };
   }).filter(function (p) { return p.w > 0; });
   var sw = {}; SYN.forEach(function (q) { sw[q.id] = wOf('all', 's', q.id, q.w); });
-  if (S.noE) sw.E = 0; // enjeux exclus de la synthèse à la demande
   return { cs: cs, pr: pr, sw: sw };
 }
 function computeIndices(R, cmp) {
   var G = R.G, N = G.N;
-  var V = new Uint8Array(N).fill(255), P = new Uint8Array(N).fill(255), E = new Uint8Array(N).fill(255), Gs = new Uint8Array(N).fill(255);
+  var V = new Uint8Array(N).fill(255), P = new Uint8Array(N).fill(255), Gs = new Uint8Array(N).fill(255);
   var W = weightsOf(R, cmp), cs = W.cs, pr = W.pr, sw = W.sw;
   if (R.means) delete R.means[cmp];
   if (R.fac) Object.keys(R.fac).forEach(function (k) { if (k.indexOf(cmp) === 0) delete R.fac[k]; });
   if (R.brk) Object.keys(R.brk).forEach(function (k) { if (k.indexOf(cmp) === 0) delete R.brk[k]; });
-  var en = R.enj ? R.enj[cmp] : null, nc = cs.length, np = pr.length;
+  var nc = cs.length, np = pr.length;
   for (var i = 0; i < N; i++) {
     if (!R.dom[i]) continue;
     var num = 0, den = 0, k, b;
@@ -2218,44 +2208,18 @@ function computeIndices(R, cmp) {
     num = 0; den = 0;
     for (k = 0; k < np; k++) { b = pr[k].a ? pr[k].a[i] : 0; num += pr[k].w * b; den += pr[k].w; }
     var p = den > 0 ? num / den / 254 : 0;
-    var e = en ? en[i] / 254 : 0;
     var t = 0, d = 0;
     if (v === v) { t += sw.V * v; d += sw.V; }
-    t += sw.P * p; d += sw.P; t += sw.E * e; d += sw.E;
-    V[i] = q8(v); P[i] = q8(p); E[i] = q8(e); Gs[i] = q8(d > 0 ? t / d : NaN);
+    t += sw.P * p; d += sw.P;
+    V[i] = q8(v); P[i] = q8(p); Gs[i] = q8(d > 0 ? t / d : NaN);
   }
   R.idx = R.idx || {};
-  R.idx[cmp] = { V: V, P: P, E: E, G: Gs };
+  R.idx[cmp] = { V: V, P: P, G: Gs };
   return R.idx[cmp];
-}
-function computeEnjeux(R, dAepS, dAepSurf, dBaign) {
-  var N = R.G.N, eo = new Uint8Array(N), eu = new Uint8Array(N), sea = $('seaWater').checked;
-  for (var i = 0; i < N; i++) {
-    if (!R.dom[i]) continue;
-    var e = 0;
-    if ((R.ppeM && R.ppeM[i]) || (R.ppcM && R.ppcM[i])) e = 1;
-    else if (R.aacM && R.aacM[i]) e = 0.8;
-    if (dAepS) e = Math.max(e, Math.exp(-dAepS[i] / 800));
-    eo[i] = q8(e);
-    e = 0;
-    if (R.ppcM && R.ppcM[i]) e = 0.8;
-    if (R.ppeM && R.ppeM[i]) e = Math.max(e, 0.7);
-    if (R.aacM && R.aacM[i]) e = Math.max(e, 0.6);
-    if (dAepSurf) e = Math.max(e, Math.exp(-dAepSurf[i] / 1500));
-    if (dBaign) e = Math.max(e, 0.8 * Math.exp(-dBaign[i] / 1000));
-    if (sea && R.dSea) e = Math.max(e, 0.5 * Math.exp(-R.dSea[i] / 1000));
-    eu[i] = q8(e);
-  }
-  R.enj = { ESO: eo, ESU: eu };
-  if (R.dSea) { // distance au littoral gardée sur 2 octets pour l'inspecteur
-    var ds = new Uint16Array(N); for (i = 0; i < N; i++) ds[i] = Math.min(65535, Math.round(R.dSea[i]));
-    R.dSea16 = ds;
-  }
-  R.dSea = null;
 }
 /* Bornes de classes : quintiles du domaine ou seuils fixes */
 function breaksOf(arr, dom, mode, out) {
-  if (mode === 'f' || out === 'E') return [0.2, 0.4, 0.6, 0.8];
+  if (mode === 'f') return [0.2, 0.4, 0.6, 0.8];
   var vals = [], step = Math.max(1, Math.floor(arr.length / 400000));
   for (var i = 0; i < arr.length; i += step) { if (!dom[i]) continue; var v = gv(arr, i); if (v === v) vals.push(v); }
   if (vals.length < 10) return [0.2, 0.4, 0.6, 0.8];
@@ -2285,18 +2249,17 @@ function meansOf(R, cmp) {
   var W = weightsOf(R, cmp), ix = R.idx[cmp], m = { c: {}, p: {}, i: {} };
   W.cs.forEach(function (q) { m.c[q.id] = meanU8(R, q.a); });
   PRESS[cmp].forEach(function (p) { m.p[p.id] = meanU8(R, pressArr(R, cmp, p.id)); });
-  ['V', 'P', 'E', 'G'].forEach(function (k) { m.i[k] = meanU8(R, ix[k]); });
+  ['V', 'P', 'G'].forEach(function (k) { m.i[k] = meanU8(R, ix[k]); });
   R.means[cmp] = m;
   return m;
 }
 /* Liste des facteurs d'un indice affiché, avec leur coefficient dans cet indice */
 function factorList(R, cmp, out) {
   var W = weightsOf(R, cmp), m = meansOf(R, cmp), L = [], sw = W.sw;
-  var tot = sw.V + sw.P + sw.E || 1, Wc = 0, Wp = 0;
+  var tot = sw.V + sw.P || 1, Wc = 0, Wp = 0;
   W.cs.forEach(function (q) { Wc += q.w; }); W.pr.forEach(function (q) { Wp += q.w; });
   if ((out === 'V' || out === 'G') && Wc) W.cs.forEach(function (q) { L.push({ id: q.id, kind: 'c', label: q.def.label, a: q.a, k: (out === 'G' ? sw.V / tot : 1) * q.w / Wc, m: m.c[q.id] }); });
   if ((out === 'P' || out === 'G') && Wp) W.pr.forEach(function (q) { L.push({ id: 'p_' + q.id, kind: 'p', label: q.def.label, a: q.a, k: (out === 'G' ? sw.P / tot : 1) * q.w / Wp, m: m.p[q.id] }); });
-  if (out === 'G' && R.enj && sw.E) L.push({ id: 'E', kind: 'e', label: 'Enjeux de protection', a: R.enj[cmp], k: sw.E / tot, m: m.i.E });
   return L;
 }
 /* Décomposition en un point : apport de chaque facteur à l'écart à la moyenne */
@@ -2626,11 +2589,10 @@ function initNappe() {
 var RAMP = {
   V: ['#fef0d9', '#fdcc8a', '#fc8d59', '#e34a33', '#b30000'],
   G: ['#fef0d9', '#fdcc8a', '#fc8d59', '#e34a33', '#b30000'],
-  P: ['#f2f0f7', '#cbc9e2', '#9e9ac8', '#756bb1', '#54278f'],
-  E: ['#eff3ff', '#bdd7e7', '#6baed6', '#3182bd', '#08519c']
+  P: ['#f2f0f7', '#cbc9e2', '#9e9ac8', '#756bb1', '#54278f']
 };
 var CLASS_LBL = ['Très faible', 'Faible', 'Moyenne', 'Forte', 'Très forte'];
-var OUT_LBL = { G: 'Vulnérabilité générale (synthèse)', V: 'Vulnérabilité intrinsèque', P: 'Pressions', E: 'Enjeux de protection' };
+var OUT_LBL = { G: 'Vulnérabilité générale (synthèse)', V: 'Vulnérabilité intrinsèque', P: 'Pressions' };
 var CMP_LBL = { ESO: 'eaux souterraines', ESU: 'eaux superficielles' };
 function hex2rgb(h) { var n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
 function rampFn(stops) { // stops: [[v,'#hex'],…] → couleur continue
@@ -2830,7 +2792,7 @@ function renderResult() {
   var arr = currentArray(); if (!arr) return;
   var br = S.crit ? [0.2, 0.4, 0.6, 0.8] : breaksOf(arr, R.dom, S.cls, S.out);
   S.breaks = br;
-  var facMode = S.fac && !S.crit && S.out !== 'E', cv;
+  var facMode = S.fac && !S.crit, cv;
   if (facMode) {
     // teinte = facteur qui tire le plus la note au-dessus de la moyenne ; intensité = classe de l'indice
     var FM = computeFactorMap(R, S.cmp, S.out), cols = FM.L.map(function (q) { return hex2rgb(FAC_COL[q.id] || '#888888'); }), none = hex2rgb(FAC_NONE);
@@ -2853,7 +2815,7 @@ function renderResult() {
   if (typeof refreshTerritories === 'function') refreshTerritories();
   if (typeof refreshInspector === 'function') refreshInspector();
   if (typeof refreshParcelFiche === 'function') refreshParcelFiche();
-  var fb = $('facBtn'); if (fb) { fb.setAttribute('aria-pressed', facMode ? 'true' : 'false'); fb.disabled = !!S.crit || S.out === 'E'; }
+  var fb = $('facBtn'); if (fb) { fb.setAttribute('aria-pressed', facMode ? 'true' : 'false'); fb.disabled = !!S.crit; }
 }
 
 /* ---------- Légende ---------- */
@@ -2903,7 +2865,7 @@ function updateLegend() {
  * ====================================================================== */
 var FAC_COL = {
   idpr: '#2c7fb8', zns: '#6a51a3', sol: '#a0522d', aq: '#238b45', pente: '#c99a06', dist: '#d7301f', occ: '#f16913', zh: '#1d9a9a',
-  p_icpe: '#c51b7d', p_step: '#4f5bd5', p_diff: '#8c6d31', E: '#08306b'
+  p_icpe: '#c51b7d', p_step: '#4f5bd5', p_diff: '#8c6d31'
 };
 var FAC_NONE = '#d9d6cc', FAC_T = [0.3, 0.48, 0.66, 0.84, 1];
 var COARSE = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
@@ -3014,6 +2976,7 @@ function nearbySources(R, cmp, lon, lat) {
   out.forEach(function (q) { q.share = tot ? q.k / tot : 0; });
   return out;
 }
+// v ne sert qu'à trier la liste et à écarter ce qui est loin
 function enjeuxAt(R, cmp, i, lon, lat) {
   var L = [], ppe = featsAt(SRC.ppe.data, lon, lat), aac = featsAt(SRC.aac.data, lon, lat);
   var near = function (feats, filt) {
@@ -3054,7 +3017,7 @@ function divBars(f, other) {
   if (Math.abs(other) >= 0.005) rows.push({ label: 'Données manquantes, arrondis', dev: other, kind: 'x' });
   if (!rows.length) return '<p class="hint">Tous les facteurs sont proches de la moyenne de la zone.</p>';
   var mx = Math.max.apply(null, rows.map(function (q) { return Math.abs(q.dev); })) || 1;
-  var grp = { c: 'milieu', p: 'pression', e: 'enjeu' };
+  var grp = { c: 'milieu', p: 'pression' };
   return '<div class="div">' + rows.map(function (q) {
     var w = Math.round(48 * Math.abs(q.dev) / mx), pos = q.dev > 0;
     return '<div class="dr"><span class="dl">' + esc(q.label) + (S.out === 'G' && grp[q.kind] ? ' <i>' + grp[q.kind] + '</i>' : '') + '</span><span class="db"><i class="' + (pos ? 'up' : 'dn') + '" style="width:' + w + '%;' + (pos ? 'left:50%' : 'right:50%') + '"></i></span><span class="dv ' + (pos ? 'up' : 'dn') + '">' + sgn(q.dev) + '</span></div>';
@@ -3073,9 +3036,9 @@ function sentence(name, ex) {
 function analysisHtml(R, i, lon, lat) {
   var cmp = S.cmp; if (!R.idx || !R.idx[cmp]) computeIndices(R, cmp);
   var ix = R.idx[cmp], m = meansOf(R, cmp), h = '';
-  // 1. Les quatre indices
+  // 1. Les trois indices
   h += '<section><h3>Résultat en ce point <small>' + esc(CMP_LBL[cmp]) + '</small></h3><table class="ix">';
-  [['G', 'Synthèse' + (S.noE ? ' (sans enjeux)' : '')], ['V', 'Vulnérabilité intrinsèque'], ['P', 'Pressions'], ['E', 'Enjeux de protection']].forEach(function (q) {
+  [['G', 'Synthèse'], ['V', 'Vulnérabilité intrinsèque'], ['P', 'Pressions']].forEach(function (q) {
     var v = V8(ix[q[0]], i), k = classOf(v, brk(R, cmp, q[0]));
     h += '<tr data-out="' + q[0] + '"' + (!S.crit && S.out === q[0] ? ' class="cur"' : '') + '><td>' + q[1] + '<br><small>moyenne de la zone ' + fmtNum(m.i[q[0]], 2) + '</small></td><td>' + bar(v, RAMP[q[0]][3]) + ' <b>' + fmtNum(v, 2) + '</b></td><td>' + tag(k, q[0]) + '</td></tr>';
   });
@@ -3085,11 +3048,7 @@ function analysisHtml(R, i, lon, lat) {
   // 2. Pourquoi cette valeur ?
   var out = S.crit ? 'V' : S.out;
   h += '<section><h3>Pourquoi cette valeur ?</h3>';
-  if (out === 'E') {
-    var en = enjeuxAt(R, cmp, i, lon, lat);
-    h += '<p class="why"><b>Enjeu de protection : ' + fmtNum(V8(ix.E, i), 2) + '</b>. ' + (en.length ? 'L\u2019enjeu retenu est le plus fort des éléments ci-dessous.' : 'Aucun périmètre, aire d\u2019alimentation, captage, site de baignade ni littoral à proximité.') + '</p>';
-    h += enjeuxHtml(en);
-  } else {
+  {
     var ex = explainAt(R, cmp, out, i);
     h += sentence(out === 'G' ? 'Synthèse' : out === 'V' ? 'Vulnérabilité intrinsèque' : 'Pressions', ex);
     h += divBars(ex.f, ex.other);
@@ -3116,16 +3075,12 @@ function analysisHtml(R, i, lon, lat) {
   if (pd === pd) h += '<p class="why">Pression diffuse (occupation du sol dans un rayon de 500 m) : <b>' + fmtNum(pd, 2) + '</b>' + (R.clc && R.clc[i] ? ' — au point : ' + esc((CLC_DEF[String(R.clc[i]).slice(0, 2)] || [, , ''])[2].toLowerCase()) : '') + '.</p>';
   h += '</section>';
   // 5. Enjeux
-  if (out !== 'E') {
-    h += '<section><h3>Enjeux de protection <small>note ' + fmtNum(V8(ix.E, i), 2) + '</small></h3>' + enjeuxHtml(enjeuxAt(R, cmp, i, lon, lat));
-    if (S.noE) h += '<p class="hint">Les enjeux ne comptent pas dans la synthèse (case décochée dans l\u2019onglet Analyse).</p>';
-    h += '</section>';
-  }
+  h += '<section><h3>Enjeux de protection <small>pour information</small></h3>' + enjeuxHtml(enjeuxAt(R, cmp, i, lon, lat)) + '<p class="hint">Ils n\u2019entrent dans aucun calcul.</p></section>';
   return h;
 }
 function enjeuxHtml(en) {
   if (!en.length) return '<p class="hint">Aucun enjeu de protection identifié ici.</p>';
-  return '<table class="cr">' + en.map(function (q, k) { return '<tr' + (k === 0 ? ' class="cur"' : '') + '><td>' + esc(q.t) + (k === 0 ? ' <small>(retenu)</small>' : '') + '</td><td>' + bar(q.v, RAMP.E[3]) + ' ' + fmtNum(q.v, 2) + '</td></tr>'; }).join('') + '</table>';
+  return '<ul class="lst">' + en.map(function (q) { return '<li>' + esc(q.t) + '</li>'; }).join('') + '</ul>';
 }
 function objHtml(hit) {
   var it = hit.it, p = hit.f.properties, h = '<div class="obj"><div class="ot">' + esc(it.label) + '</div>' + (it.pop ? it.pop(p) : '<h3>' + esc(ptName(it, p)) + '</h3>');
@@ -3168,7 +3123,7 @@ function readout(R, i) {
     return '<b>' + esc(c.label) + ' : ' + fmtNum(V8(sc, i), 2) + '</b><br>' + esc(d[0]);
   }
   var v = V8(R.idx[cmp][S.out], i), k = classOf(v, brk(R, cmp, S.out)), t = '<b>' + esc(OUT_LBL[S.out]) + ' : ' + fmtNum(v, 2) + '</b> ' + (k >= 0 ? CLASS_LBL[k].toLowerCase() : '');
-  if (S.fac && S.out !== 'E') {
+  if (S.fac) {
     var FM = computeFactorMap(R, cmp, S.out), f = FM.map[i];
     t += '<br>' + (f === 254 ? 'Aucun facteur au-dessus de la moyenne' : 'Facteur dominant : ' + esc(FM.L[f].label));
   }
@@ -3819,13 +3774,13 @@ function refreshParcelFiche() {
   var stat = function (a) { var s = 0, n = 0, mx = -1; I.forEach(function (i) { var v = V8(a, i); if (v === v) { s += v; n++; if (v > mx) mx = v; } }); return [n ? s / n : NaN, mx < 0 ? NaN : mx]; };
   if (R.res >= 75 && parcArea() < R.res * R.res * 4) h += '<p class="note warn">La sélection couvre moins de quatre mailles de ' + R.res + ' m : relancez à 25 m sur ce secteur pour un résultat plus fin.</p>';
   h += '<table class="ix">';
-  [['G', 'Synthèse' + (S.noE ? ' (sans enjeux)' : '')], ['V', 'Vulnérabilité intrinsèque'], ['P', 'Pressions'], ['E', 'Enjeux de protection']].forEach(function (q) {
+  [['G', 'Synthèse'], ['V', 'Vulnérabilité intrinsèque'], ['P', 'Pressions']].forEach(function (q) {
     var st = stat(ix[q[0]]), k = classOf(st[0], brk(R, cmp, q[0]));
     h += '<tr data-out="' + q[0] + '"' + (!S.crit && S.out === q[0] ? ' class="cur"' : '') + '><td>' + q[1] + '<br><small>max. ' + fmtNum(st[1], 2) + ' · moyenne de la zone ' + fmtNum(m.i[q[0]], 2) + '</small></td><td>' + bar(st[0], RAMP[q[0]][3]) + ' <b>' + fmtNum(st[0], 2) + '</b></td><td>' + tag(k, q[0]) + '</td></tr>';
   });
   h += '</table>';
   // facteurs
-  var outF = S.out === 'E' ? 'G' : S.out, FL = factorList(R, cmp, outF);
+  var outF = S.out, FL = factorList(R, cmp, outF);
   var devs = FL.map(function (q) { var s = 0, n = 0; if (q.a) I.forEach(function (i) { var b = q.a[i]; if (b !== 255) { s += b / 254; n++; } }); return { label: q.label, kind: q.kind, dev: n ? q.k * (s / n - q.m) : 0 }; });
   var val = stat(ix[outF])[0], sd = 0; devs.forEach(function (q) { sd += q.dev; });
   h += '<h4>Ce qui explique la note</h4>' + sentence(outF === 'G' ? 'Synthèse moyenne' : outF === 'V' ? 'Vulnérabilité intrinsèque moyenne' : 'Pressions moyennes', { val: val, mean: m.i[outF], f: devs }) + divBars(devs, (val - m.i[outF]) - sd);
@@ -3864,7 +3819,7 @@ function refreshParcelFiche() {
   if (cap && cap.d < 5000) en.push('Captage le plus proche à ' + fmtDist(cap.d));
   var bn = nearest(R.baign); if (bn && bn.d < 3000) en.push('Site de baignade « ' + (bn.f.properties.nom || '') + ' » à ' + fmtDist(bn.d));
   if (R.dSea16) { var ds = Infinity; I.forEach(function (i) { if (R.dSea16[i] < ds) ds = R.dSea16[i]; }); if (ds < 3000) en.push('Littoral à ' + fmtDist(ds)); }
-  h += '<h4>Enjeux de protection</h4>' + (en.length ? '<ul class="lst">' + en.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '<p class="hint">Aucun périmètre de protection, aire d\u2019alimentation, captage, baignade ni littoral à proximité.</p>');
+  h += '<h4>Enjeux de protection <small>(pour information)</small></h4>' + (en.length ? '<ul class="lst">' + en.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : '<p class="hint">Aucun périmètre de protection, aire d\u2019alimentation, captage, baignade ni littoral à proximité.</p>');
   h += '<p class="hint">Valeurs moyennes sur ' + fmtInt(I.length) + ' points d\u2019échantillonnage, maille de calcul ' + R.res + ' m. Écarts mesurés par rapport à la moyenne de la zone calculée.</p>';
   box.innerHTML = h;
 }
@@ -3983,10 +3938,8 @@ function buildCritList() {
   var sb = $('synthList'); sb.innerHTML = '';
   SYN.forEach(function (p) {
     var row = sliderRow('s', 'all', p);
-    if (p.id === 'E' && S.noE) { row.classList.add('na'); row.querySelector('input').disabled = true; row.querySelector('.nm span').textContent = 'Exclus de la synthèse'; }
     sb.appendChild(row);
   });
-  $('useE').checked = !S.noE;
 }
 function resetWeights() {
   Object.keys(S.W).forEach(function (k) { if (k.indexOf(S.cmp + '.') === 0 || k.indexOf('all.') === 0) delete S.W[k]; });
@@ -4099,12 +4052,12 @@ function selectTerr(k) {
   if (TERR.hl) map.removeLayer(TERR.hl);
   TERR.hl = L.geoJSON(f, { interactive: false, style: { color: '#1b2a1f', weight: 3.5, fill: false, dashArray: null } }).addTo(map);
   map.fitBounds(TERR.hl.getBounds(), { padding: [30, 30], maxZoom: 13 });
-  var mean = { V: 0, P: 0, E: 0, G: 0 }, cm = {}, a = 0, ppe = 0, aac = 0;
-  var outF = S.out === 'E' ? 'G' : S.out, FL = factorList(R, S.cmp, outF), tm = FL.map(function () { return [0, 0]; });
+  var mean = { V: 0, P: 0, G: 0 }, cm = {}, a = 0, ppe = 0, aac = 0;
+  var outF = S.out, FL = factorList(R, S.cmp, outF), tm = FL.map(function () { return [0, 0]; });
   for (var i = 0; i < R.G.N; i++) {
     if (c.grid[i] !== k || !R.dom[i]) continue; var w = R.G.area(i); a += w;
     for (var j = 0; j < FL.length; j++) { var qa = FL[j].a; if (!qa) continue; var qb = qa[i]; if (qb === 255) continue; tm[j][0] += qb / 254 * w; tm[j][1] += w; }
-    ['V', 'P', 'E', 'G'].forEach(function (q) { var v = V8(ix[q], i); if (v === v) mean[q] += v * w; });
+    ['V', 'P', 'G'].forEach(function (q) { var v = V8(ix[q], i); if (v === v) mean[q] += v * w; });
     Object.keys(sc).forEach(function (id) { var v = V8(sc[id], i); if (v === v) { cm[id] = cm[id] || [0, 0]; cm[id][0] += v * w; cm[id][1] += w; } });
     if (R.ppeM && R.ppeM[i]) ppe += w; if (R.aacM && R.aacM[i]) aac += w;
   }
@@ -4113,13 +4066,13 @@ function selectTerr(k) {
   var eh = steps.reduce(function (s, x) { return s + (+x.properties.CapaciteNom || 0); }, 0);
   var st = c.stats.find(function (s) { return s.k === k; });
   var h = '<h2>' + esc(terrName(TERR.div, f.properties)) + ' <small>' + fmtNum(a / 1e6, 1) + ' km²</small></h2>';
-  h += '<div class="kpis">' + ['G', 'V', 'P', 'E'].map(function (q) { return '<div class="kpi"><b>' + fmtNum(a ? mean[q] / a : NaN, 2) + '</b><span>' + esc(OUT_LBL[q]) + '</span></div>'; }).join('') + '</div>';
+  h += '<div class="kpis">' + ['G', 'V', 'P'].map(function (q) { return '<div class="kpi"><b>' + fmtNum(a ? mean[q] / a : NaN, 2) + '</b><span>' + esc(OUT_LBL[q]) + '</span></div>'; }).join('') + '</div>';
   if (st) h += '<div style="margin:10px 0 4px;font-size:12px">Répartition des classes (carte affichée)</div><div class="bar" style="height:14px">' + st.shares.map(function (s, j) { return '<i title="' + CLASS_LBL[j] + ' ' + Math.round(s * 100) + ' %" style="width:' + (s * 100).toFixed(1) + '%;background:' + RAMP[S.crit ? 'V' : S.out][j] + '"></i>'; }).join('') + '</div><div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--ink-dim)"><span>très faible</span><span>très forte</span></div>';
   var mF = meansOf(R, S.cmp), devs = FL.map(function (q, j) { return { label: q.label, kind: q.kind, dev: tm[j][1] ? q.k * (tm[j][0] / tm[j][1] - q.m) : 0 }; });
   var exT = { val: a ? mean[outF] / a : NaN, mean: mF.i[outF], f: devs }, sd = 0; devs.forEach(function (q) { sd += q.dev; });
   h += '<div id="terrWhy" class="insx" style="margin-top:12px"><h3 style="margin:0 0 4px;font-size:14px">Ce qui distingue ce territoire</h3>' + sentence(outF === 'G' ? 'Synthèse moyenne' : outF === 'V' ? 'Vulnérabilité intrinsèque moyenne' : 'Pressions moyennes', exT) + divBars(devs, (exT.val - exT.mean) - sd) + '<p class="hint">Écart à la moyenne de la zone calculée, par facteur (poids × écart de note moyenne).</p></div>';
   h += '<table class="tt" style="margin-top:10px"><tr><th>Critère</th><th>Note moyenne</th></tr>' + CRIT[S.cmp].map(function (cr) { var m = cm[cr.id]; return '<tr><td>' + esc(cr.label) + '</td><td>' + (m ? fmtNum(m[0] / m[1], 2) : '—') + '</td></tr>'; }).join('') + '</table>';
-  h += '<table class="tt" style="margin-top:10px"><tr><th colspan="2">Pressions et enjeux dans le territoire</th></tr>' +
+  h += '<table class="tt" style="margin-top:10px"><tr><th colspan="2">Pressions et enjeux présents dans le territoire</th></tr>' +
     '<tr><td>Stations d\u2019épuration</td><td>' + steps.length + (steps.length ? ' (' + fmtInt(eh) + ' EH)' : '') + '</td></tr>' +
     '<tr><td>Installations classées (ICPE)</td><td>' + icpe.length + '</td></tr>' +
     '<tr><td>Ouvrages d\u2019eau potable</td><td>' + aep.length + '</td></tr>' +
@@ -4164,7 +4117,7 @@ function geotiff(G, arr, dom) {
 function stamp() { var d = new Date(); return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); }
 function exportTif() {
   var R = S.R, arr = currentArray(); if (!R || !arr) return;
-  var nm = (S.crit ? 'critere-' + S.crit : { G: 'synthese', V: 'intrinseque', P: 'pressions', E: 'enjeux' }[S.out]);
+  var nm = (S.crit ? 'critere-' + S.crit : { G: 'synthese', V: 'intrinseque', P: 'pressions' }[S.out]);
   download('lyza-vulnerabilite-' + S.cmp.toLowerCase() + '-' + nm + '-' + R.res + 'm-' + stamp() + '.tif', geotiff(R.G, arr, R.dom));
 }
 function exportTerr(kind) {
@@ -4188,17 +4141,17 @@ function buildMethod() {
     return '<table><tr><th>Critère</th><th>Poids</th><th>Donnée</th></tr>' + CRIT[cmp].map(function (c) { return '<tr><td>' + esc(c.label) + '</td><td>' + c.w + '</td><td>' + esc(c.sub) + '</td></tr>'; }).join('') + '</table>';
   };
   $('p-meth').innerHTML =
-    '<div class="card"><h2>Principe</h2><p>L\u2019outil évalue, en chaque point de la Manche, trois composantes notées de 0 à 1 :</p><ul>' +
+    '<div class="card"><h2>Principe</h2><p>L\u2019outil évalue, en chaque point de la Manche, deux composantes notées de 0 à 1 :</p><ul>' +
     '<li><b>la vulnérabilité intrinsèque</b> : la facilité avec laquelle une pollution atteint la ressource, selon le relief, le sol, le sous-sol et le réseau hydrographique, indépendamment des activités ;</li>' +
-    '<li><b>les pressions</b> : rejets et sources potentielles de pollution (stations d\u2019épuration, installations classées, cultures et urbanisation) ;</li>' +
-    '<li><b>les enjeux</b> : ce qu\u2019il faut protéger (captages d\u2019eau potable et leurs périmètres, aires d\u2019alimentation, baignade, littoral).</li></ul>' +
-    '<p>La <b>vulnérabilité générale</b> (synthèse) est leur moyenne pondérée. Chaque critère est d\u2019abord converti en note par un barème explicite, puis combiné par une moyenne pondérée dont vous réglez les poids. Les enjeux de protection peuvent être exclus de la synthèse (case à cocher dans l\u2019onglet Analyse) : la synthèse ne combine alors que le milieu et les pressions.</p>' +
+    '<li><b>les pressions</b> : rejets et sources potentielles de pollution (stations d\u2019épuration, installations classées, cultures et urbanisation).</li>' +
+    '</ul>' +
+    '<p>La <b>vulnérabilité générale</b> (synthèse) est leur moyenne pondérée. Chaque critère est d\u2019abord converti en note par un barème explicite, puis combiné par une moyenne pondérée dont vous réglez les poids. Les enjeux de protection (captages, périmètres, aires d\u2019alimentation, baignades, littoral) sont affichés pour information et n\u2019entrent dans aucun calcul.</p>' +
     '<p class="note">Résultat indicatif, valable à l\u2019échelle du territoire (de l\u2019ordre du 1/100 000). Il sert à hiérarchiser et à cibler, pas à conclure sur une parcelle : une étude de terrain reste nécessaire à l\u2019échelle d\u2019un projet ou d\u2019une aire d\u2019alimentation de captage.</p></div>' +
     '<div class="card"><h2>Lire et comprendre les résultats</h2><ul>' +
     '<li><b>Inspecteur</b> : un clic n\u2019importe où sur la carte ouvre la fiche du point (survolez pour lire la valeur). Tous les objets affichés sous le clic (installations classées, stations, captages, baignades…) y sont listés, même superposés, avec leurs attributs et leur poids dans le calcul.</li>' +
     '<li><b>Pourquoi cette valeur ?</b> Chaque indice est une moyenne pondérée de notes. Son écart à la moyenne de la zone calculée se décompose donc exactement en apports : poids × (note en ce point − note moyenne). Les barres rouges tirent la note vers le haut, les vertes la modèrent.</li>' +
     '<li><b>Ce que mesurent les critères</b> : la valeur mesurée (IDPR, hauteur au-dessus du drain, type de sol, entité BDLISA…), son interprétation, la note obtenue et son poids.</li>' +
-    '<li><b>Pressions à proximité</b> : les sources qui pèsent le plus sur la pression reçue en ce point, avec leur part (poids × décroissance avec la distance). <b>Enjeux</b> : périmètres, aires d\u2019alimentation, captages, baignades, littoral ; le plus fort est retenu.</li>' +
+    '<li><b>Pressions à proximité</b> : les sources qui pèsent le plus sur la pression reçue en ce point, avec leur part (poids × décroissance avec la distance). <b>Enjeux</b> : périmètres, aires d\u2019alimentation, captages, baignades et littoral proches, listés pour information.</li>' +
     '<li><b>Facteurs explicatifs</b> (bouton sous « Carte affichée ») : chaque secteur prend la couleur du facteur qui tire le plus sa note au-dessus de la moyenne, l\u2019intensité suit le niveau de l\u2019indice.</li>' +
     '<li><b>Territoires</b> : la fiche d\u2019une commune, d\u2019une intercommunalité ou d\u2019un bassin versant montre ce qui le distingue de la moyenne, facteur par facteur.</li>' +
     '<li><b>Parcelles cadastrales</b> (bouton « Parcelles » sur la carte ou onglet Territoires) : cliquez les parcelles à étudier (un second clic les retire), fusionnez-les en un contour, puis lisez la fiche du site : indices moyens et maximaux, facteurs, milieu, pressions à moins de 1 km et enjeux. « Calculer à 25 m sur ce secteur » relance le calcul au plus fin autour de la sélection. Les parcelles viennent de l\u2019API Carto de l\u2019IGN (cadastre).</li></ul></div>' +
@@ -4220,9 +4173,8 @@ function buildMethod() {
     '<li><b>STEU</b> : log<sub>10</sub>(capacité + 10) / 5 ; × 1,2 si l\u2019autosurveillance n\u2019est pas validée ; stations hors service exclues.</li>' +
     '<li><b>ICPE</b> : autorisation 1, enregistrement 0,6, déclaration 0,3, « autres régimes » 0,25 (installations soumises à déclaration pour l\u2019essentiel) ; les « non ICPE » sont ignorées ; × 2 Seveso seuil haut, × 1,6 seuil bas, × 1,4 IED, × 1,2 priorité nationale, × 1,2 élevage, × 1,3 carrière (eaux souterraines) ; éoliennes seules × 0,1 ; × 0,4 en cessation.</li>' +
     '<li><b>Pressions diffuses</b> : note par type d\u2019occupation (Corine Land Cover), lissée sur 500 m.</li></ul></div>' +
-    '<div class="card"><h2>Enjeux</h2><ul><li><b>Eaux souterraines</b> : 1 dans un périmètre de protection (PPE, et PPI/PPR si accès Cart\u2019Eaux), 0,8 dans une aire d\u2019alimentation de captage, et décroissance exponentielle (800 m) autour des captages souterrains positionnés.</li>' +
-    '<li><b>Eaux superficielles</b> : périmètres et AAC, prises d\u2019eau superficielles (1,5 km), sites de baignade (1 km), bande littorale (conchyliculture, pêche à pied).</li></ul>' +
-    '<p class="note warn">Les captages d\u2019eau potable sont des données sensibles : dans la Manche, la BNPE ne localise presque aucun ouvrage plus précisément qu\u2019au centroïde de sa commune (cercles blancs) : ils sont affichés à titre indicatif mais ne comptent pas dans les enjeux, qui reposent sur les périmètres de protection éloignée, les aires d\u2019alimentation de captages et leurs ouvrages. Les périmètres rapprochés et immédiats ne sont accessibles qu\u2019avec un compte Cart\u2019Eaux (ARS).</p></div>' +
+    '<div class="card"><h2>Enjeux de protection (consultation)</h2><p>Périmètres de protection éloignée, aires d\u2019alimentation de captages et leurs ouvrages, sites de baignade et littoral se consultent sur la carte (bouton « Captages, périmètres, baignades » ou onglet Couches) et dans l\u2019inspecteur. Ils ne modifient aucune note.</p>' +
+    '<p class="note warn">Les captages d\u2019eau potable sont des données sensibles : dans la Manche, la BNPE ne localise presque aucun ouvrage plus précisément qu\u2019au centroïde de sa commune (cercles blancs) : leur position affichée est donc indicative. Les périmètres rapprochés et immédiats ne sont accessibles qu\u2019avec un compte Cart\u2019Eaux (ARS).</p></div>' +
     '<div class="card"><h2>Limites</h2><ul><li>Les pressions des stations d\u2019épuration sont diffusées autour du point de rejet, pas le long du cours d\u2019eau en aval.</li><li>La carte des sols (Gis Sol) est une synthèse à petite échelle ; la BDLISA décrit l\u2019entité affleurante, pas l\u2019épaisseur des formations.</li><li>Les classes en quintiles donnent une vulnérabilité relative au territoire analysé : changer d\u2019emprise change les bornes.</li><li>L\u2019IDPR recalculé dépend de la maille et du seuil des talwegs ; il peut différer de l\u2019IDPR officiel.</li></ul></div>' +
     '<div class="card"><h2>Sources des données</h2><table>' + srcRows + '<tr><td>Relief (MNT)</td><td><a href="https://geoservices.ign.fr/rgealti" target="_blank" rel="noopener">IGN — RGE ALTI®</a></td></tr><tr><td>Zones humides probables</td><td><a href="https://cartes.gouv.fr/rechercher-une-donnee/dataset/MTE_CARTOGRAPHIE-ZONES-HUMIDES" target="_blank" rel="noopener">OFB / INRAE</a></td></tr><tr><td>Géologie, IDPR, altérites (affichage)</td><td><a href="https://infoterre.brgm.fr/" target="_blank" rel="noopener">BRGM — InfoTerre</a></td></tr></table><p class="hint">Données lues en direct, conservées 30 jours dans ce navigateur. Périmètres de protection éloignée : export Cart\u2019Eaux intégré à LYZa ; sites de baignade : liste de la saison 2025.</p></div>';
 }
@@ -4347,9 +4299,10 @@ function boot() {
   $('talAuto').addEventListener('change', function () { if (S.R) toast('Ce réglage s\u2019appliquera au prochain calcul.'); });
   $('sigma').addEventListener('change', function () { S.sigma = +this.value; if (S.R) computePressures(S.R).then(function () { scheduleRecompute(false); }); });
   $('runBtn').addEventListener('click', onRun);
-  $('useE').addEventListener('change', function () {
-    S.noE = !this.checked; store('noE', S.noE); buildCritList(); scheduleRecompute(false);
-    toast(S.noE ? 'Synthèse calculée sans les enjeux de protection.' : 'Enjeux de protection réintégrés dans la synthèse.');
+  $('enjBtn').addEventListener('click', function () {   // couches de consultation, sans effet sur les notes
+    var ids = ['ppe', 'aac', 'aacpts', 'baignade'], on = !ids.every(function (k) { return LAY[k].on; });
+    ids.forEach(function (k) { if (!!LAY[k].on === on) return; var cb = $('cb-' + k); if (cb) { cb.checked = on; cb.closest('.lyr').classList.toggle('on', on); } toggleLayer(LAY[k], on); });
+    this.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
   $('resetW').addEventListener('click', resetWeights);
   $('advCard').addEventListener('change', onTableInput);
