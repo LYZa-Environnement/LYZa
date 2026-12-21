@@ -199,6 +199,9 @@ table.tt tr{cursor:pointer}
 .insx .foot{font-size:11.5px;color:var(--ink-dim)}
 .insx table.mil td:last-child{text-align:right;word-break:break-word}
 #parcFiche,#insp .ib{overflow-wrap:anywhere}
+.tog2{font:400 11.5px Verdana,sans-serif;color:var(--ink-dim);margin-left:6px;cursor:pointer}.tog2 input{vertical-align:middle;accent-color:var(--accent)}
+.flg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--ink-dim);margin:0 0 6px}.flg i{display:inline-block;width:16px;height:9px;margin-right:4px;vertical-align:middle;border-radius:2px}
+.flg .lg-up{border:2px dashed #1d4ed8;background:rgba(59,130,246,.12)}.flg .lg-path{height:3px;background:#0b3c7a}.flg .lg-cor{background:rgba(34,211,238,.45);border:1px solid #0e7490}
 .insx h4{margin:12px 0 4px;font-size:13px;font-family:var(--font-heading)}
 #parcFiche{margin-top:10px;border-top:2px solid var(--ink);padding-top:8px;font-size:12.5px}
 #parcFiche>h3{margin:0 0 6px;font-size:14.5px}
@@ -260,6 +263,8 @@ table.tt tr{cursor:pointer}
               <option value="75" selected>75 m — standard</option>
               <option value="50">50 m — fine</option>
               <option value="25">25 m — très fine (vue actuelle)</option>
+              <option value="10">10 m — site, LiDAR HD (vue actuelle)</option>
+              <option value="5">5 m — site, LiDAR HD (vue actuelle)</option>
             </select>
           </div>
           <p class="hint est" id="extHint" style="margin:-4px 0 10px"></p>
@@ -330,6 +335,7 @@ table.tt tr{cursor:pointer}
         <details class="card" id="advCard">
           <summary style="cursor:pointer;font-family:var(--font-heading);font-weight:800">Paramètres avancés</summary>
           <div style="margin-top:10px">
+            <div class="row" style="margin:0 0 8px"><label for="demSel">Relief</label><select id="demSel" style="flex:1"><option value="lidar" selected>MNT LiDAR HD (IGN), complété par le RGE ALTI</option><option value="rge">RGE ALTI® seul</option></select></div>
             <label class="row" style="font-size:12.5px"><input type="checkbox" id="talAuto" checked> Seuil des talwegs automatique (densité égale au réseau réel)</label>
             <div class="row" style="margin:6px 0"><label for="talKm2">Seuil manuel (km²)</label><input type="number" id="talKm2" min="0.05" max="5" step="0.05" value="0.3" style="width:90px"></div>
             <label class="row" style="font-size:12.5px"><input type="checkbox" id="seaWater" checked> Le littoral compte comme eau de surface (conchyliculture, baignade)</label>
@@ -552,12 +558,15 @@ function terrain(msg) {
   var zf = new Float64Array(N), closed = new Uint8Array(N), order = new Int32Array(N), par = new Int32Array(N).fill(-1);
   var heap = new Heap(N), no = 0, x, y, n, c;
   var outlet = new Uint8Array(N);
+  // « gravure » du réseau hydrographique : l'eau passe sous les remblais (buses, ponts) aux mailles fines
+  var BURN = P.burn || 0;
+  var zb = function (q) { return river[q] ? z[q] - BURN : z[q]; };
   for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
     i = y * w + x;
     if (!valid[i]) continue;
     var edge = (x === 0 || y === 0 || x === w - 1 || y === h - 1);
     if (!edge) for (k = 0; k < 8; k++) { if (!valid[(y + DY[k]) * w + x + DX[k]]) { edge = true; break; } }
-    if (edge) { outlet[i] = 1; closed[i] = 1; zf[i] = z[i]; heap.push(z[i], i); }
+    if (edge) { outlet[i] = 1; closed[i] = 1; zf[i] = zb(i); heap.push(zf[i], i); }
   }
   var EPS = 1e-4;
   while (heap.n > 0) {
@@ -569,7 +578,7 @@ function terrain(msg) {
       n = y * w + x;
       if (!valid[n] || closed[n]) continue;
       closed[n] = 1; par[n] = c;
-      zf[n] = Math.max(z[n], zf[c] + EPS);
+      zf[n] = Math.max(zb(n), zf[c] + EPS);
       heap.push(zf[n], n);
     }
   }
@@ -598,6 +607,9 @@ function terrain(msg) {
 
   /* 3. Accumulation (nombre de pixels drainés) */
   post('Aires drainées…');
+  // état hydrologique gardé pour les bassins versants et trajets d'écoulement à la demande
+  var zf32 = new Float32Array(N); for (i = 0; i < N; i++) zf32[i] = valid[i] ? zf[i] : NaN;
+  HY = { id: P.runId || 0, w: w, h: h, N: N, rec: rec, order: order, no: no, zf: zf32, river: river, res: res, mass: null, up: null };
   zf = null; closed = null; par = null; outlet = null; // libère la mémoire avant la suite
   var acc = new Float32Array(N);
   for (i = 0; i < N; i++) acc[i] = valid[i] ? 1 : 0;
@@ -697,6 +709,133 @@ function terrain(msg) {
   };
 }
 
+/* ========================================================================
+ * Bassin versant amont et trajet aval d'un pixel (état gardé après terrain)
+ * ====================================================================== */
+var HY = null;
+// Contours d'un masque binaire (bords des pixels), en coordonnées pixel
+function traceRings(isIn, x0, y0, x1, y1) {
+  var W = x1 - x0 + 1, next = new Map(), x, y;
+  var vid = function (vx, vy) { return (vy - y0) * (W + 1) + (vx - x0); };
+  var add = function (ax, ay, bx, by) { var a = vid(ax, ay); var l = next.get(a); var e = [bx, by]; if (l) l.push(e); else next.set(a, [e]); };
+  for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) {
+    if (!isIn(x, y)) continue;
+    if (!isIn(x, y - 1)) add(x, y, x + 1, y);           // haut, vers la droite
+    if (!isIn(x + 1, y)) add(x + 1, y, x + 1, y + 1);   // droite, vers le bas
+    if (!isIn(x, y + 1)) add(x + 1, y + 1, x, y + 1);   // bas, vers la gauche
+    if (!isIn(x - 1, y)) add(x, y + 1, x, y);           // gauche, vers le haut
+  }
+  var rings = [];
+  next.forEach(function (list, key) {
+    while (list.length) {
+      var sx = key % (W + 1) + x0, sy = Math.floor(key / (W + 1)) + y0, ring = [[sx, sy]], cx = sx, cy = sy, guard = 0;
+      var e = list.pop();
+      while (e && guard++ < 4e6) {
+        var px = ring[ring.length - 1][0], py = ring[ring.length - 1][1], nx = e[0], ny = e[1];
+        if (ring.length > 1) { var qx = ring[ring.length - 2][0], qy = ring[ring.length - 2][1]; if ((px - qx) * (ny - py) - (py - qy) * (nx - px) === 0) ring.pop(); }
+        ring.push([nx, ny]);
+        if (nx === sx && ny === sy) break;
+        var l2 = next.get(vid(nx, ny)); e = l2 && l2.length ? l2.pop() : null;
+      }
+      if (ring.length > 3) rings.push(ring);
+    }
+  });
+  return rings;
+}
+// aires drainées (nombre de mailles), recalculées à la demande et gardées pour les clics suivants
+function accum() {
+  if (HY.acc) return HY.acc;
+  var A = new Float32Array(HY.N), k, c, rec = HY.rec, order = HY.order;
+  for (k = 0; k < HY.no; k++) A[order[k]] = 1;
+  for (k = HY.no - 1; k >= 0; k--) { c = order[k]; if (rec[c] >= 0) A[rec[c]] += A[c]; }
+  return (HY.acc = A);
+}
+function flow(msg) {
+  if (!HY || HY.id !== msg.runId) throw new Error('stale');
+  var w = HY.w, h = HY.h, N = HY.N, rec = HY.rec, order = HY.order, no = HY.no, zf = HY.zf, river = HY.river, res = HY.res;
+  var i0 = msg.i, snapped = false, snapD = 0, k, c, x, y;
+  if (!(zf[i0] === zf[i0])) throw new Error('hors relief');
+  // recalage sur le cours d'eau : si un tronçon cartographié passe à moins de 25 m (au moins une maille),
+  // le point est déplacé sur la maille la plus drainante du voisinage (le talweg réel du MNT, que le tracé
+  // BD TOPO peut manquer de quelques mètres)
+  if (msg.snapM !== 0) {
+    var bx = i0 % w, by = (i0 - bx) / w, rr = Math.max(1, Math.round((msg.snapM || 25) / res[by])), hasR = false, bi = -1, ba = -1, bd = 0;
+    for (y = by - rr; y <= by + rr && !hasR; y++) for (x = bx - rr; x <= bx + rr; x++) {
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      if (river[y * w + x] && (x - bx) * (x - bx) + (y - by) * (y - by) <= rr * rr) { hasR = true; break; }
+    }
+    if (hasR) {
+      var A = accum();
+      for (y = by - rr; y <= by + rr; y++) for (x = bx - rr; x <= bx + rr; x++) {
+        if (x < 0 || y < 0 || x >= w || y >= h) continue;
+        var dd = (x - bx) * (x - bx) + (y - by) * (y - by), q = y * w + x;
+        if (dd > rr * rr || !(zf[q] === zf[q])) continue;
+        if (A[q] > ba || (A[q] === ba && dd < bd)) { ba = A[q]; bi = q; bd = dd; }
+      }
+      // on ne bouge pas un point qui porte déjà l'essentiel du débit local (clic sur le cours d'eau lui-même)
+      if (bi >= 0 && bi !== i0 && ba > 2 * A[i0]) { i0 = bi; snapped = true; snapD = Math.sqrt(bd) * res[by]; }
+    }
+  }
+  // 1. bassin versant amont : propagation dans l'ordre topologique (aval -> amont)
+  var up = HY.up || (HY.up = new Uint8Array(N)), list = [], area = 0, trunc = false;
+  up[i0] = 1; list.push(i0);
+  var minx = w, miny = h, maxx = 0, maxy = 0;
+  for (k = 0; k < no; k++) {
+    c = order[k];
+    if (c !== i0 && rec[c] >= 0 && up[rec[c]]) { up[c] = 1; list.push(c); }
+  }
+  for (k = 0; k < list.length; k++) {
+    c = list[k]; x = c % w; y = (c - x) / w;
+    area += res[y] * res[y];
+    if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y;
+    if (x === 0 || y === 0 || x === w - 1 || y === h - 1) trunc = true;
+  }
+  var upRings = traceRings(function (xx, yy) { return xx >= 0 && yy >= 0 && xx < w && yy < h && up[yy * w + xx] === 1; }, minx, miny, maxx, maxy);
+  var bw = maxx - minx + 1, bh = maxy - miny + 1, crop = new Uint8Array(bw * bh);
+  for (k = 0; k < list.length; k++) { c = list[k]; x = c % w; y = (c - x) / w; crop[(y - miny) * bw + (x - minx)] = 1; up[c] = 0; }
+  // 2. trajet aval le plus probable (D8)
+  var path = [i0], len = 0, firstRiver = river[i0] ? 0 : -1, cur = i0, guard = 0;
+  while (rec[cur] >= 0 && guard++ < N) {
+    var nx = rec[cur], ax = cur % w, ay = (cur - ax) / w, bx2 = nx % w, by2 = (nx - bx2) / w;
+    len += res[ay] * Math.hypot(bx2 - ax, by2 - ay);
+    cur = nx; path.push(cur);
+    if (firstRiver < 0 && river[cur]) firstRiver = path.length - 1;
+  }
+  var ex = cur % w, ey = (cur - ex) / w, end = (ex === 0 || ey === 0 || ex === w - 1 || ey === h - 1) ? 'bord' : 'mer';
+  // 3. couloir d'incertitude : écoulement multidirectionnel (Freeman, p = 1,1), canalisé sur le réseau
+  var thr = msg.thr || 0.01, mass = HY.mass || (HY.mass = new Float32Array(N)), touched = [i0];
+  var DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1], DD = [1, Math.SQRT2, 1, Math.SQRT2, 1, Math.SQRT2, 1, Math.SQRT2];
+  mass[i0] = 1;
+  var nb = new Int32Array(8), wt = new Float64Array(8);
+  for (k = no - 1; k >= 0; k--) {
+    c = order[k]; var m = mass[c]; if (!(m > 1e-6)) continue;
+    if (river[c] && rec[c] >= 0) { if (!mass[rec[c]]) touched.push(rec[c]); mass[rec[c]] += m; continue; }
+    var cx = c % w, cy = (c - cx) / w, cnt = 0, sw = 0;
+    for (var d = 0; d < 8; d++) {
+      x = cx + DX[d]; y = cy + DY[d];
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      var n = y * w + x, dz = zf[c] - zf[n];
+      if (!(dz > 0)) continue;
+      var ww = Math.pow(dz / DD[d], 1.1); nb[cnt] = n; wt[cnt] = ww; sw += ww; cnt++;
+    }
+    if (!cnt || !(sw > 0)) { if (rec[c] >= 0) { if (!mass[rec[c]]) touched.push(rec[c]); mass[rec[c]] += m; } continue; }
+    for (var j = 0; j < cnt; j++) { if (!mass[nb[j]]) touched.push(nb[j]); mass[nb[j]] += m * wt[j] / sw; }
+  }
+  // couloir = au moins thr du flux, élargi d'une maille autour du trajet D8
+  var cor = new Set();
+  for (k = 0; k < touched.length; k++) { c = touched[k]; if (mass[c] >= thr) cor.add(c); }
+  for (k = 0; k < path.length; k++) {
+    c = path[k]; var px = c % w, py = (c - px) / w;
+    for (y = py - 1; y <= py + 1; y++) for (x = px - 1; x <= px + 1; x++) if (x >= 0 && y >= 0 && x < w && y < h && zf[y * w + x] === zf[y * w + x]) cor.add(y * w + x);
+  }
+  for (k = 0; k < touched.length; k++) mass[touched[k]] = 0;
+  var cminx = w, cminy = h, cmaxx = 0, cmaxy = 0, corArr = new Int32Array(cor.size), q = 0;
+  cor.forEach(function (v) { corArr[q++] = v; var xx = v % w, yy = (v - xx) / w; if (xx < cminx) cminx = xx; if (xx > cmaxx) cmaxx = xx; if (yy < cminy) cminy = yy; if (yy > cmaxy) cmaxy = yy; });
+  var corRings = cor.size ? traceRings(function (xx, yy) { return xx >= 0 && yy >= 0 && xx < w && yy < h && cor.has(yy * w + xx); }, cminx, cminy, cmaxx, cmaxy) : [];
+  return { i0: i0, snapped: snapped, snapD: snapD, area: area, n: list.length, trunc: trunc, upRings: upRings, crop: crop, cbox: [minx, miny, bw, bh],
+    path: Int32Array.from(path), len: len, end: end, firstRiver: firstRiver, corRings: corRings, cor: corArr, thr: thr };
+}
+
 function dist(msg) {
   var d = edt(msg.mask, msg.w, msg.h);
   for (var y = 0; y < msg.h; y++) for (var x = 0; x < msg.w; x++) d[y * msg.w + x] *= msg.res[y];
@@ -717,6 +856,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function' && typ
       else if (m.cmd === 'dist') out = dist(m);
       else if (m.cmd === 'blur') out = { b: boxBlur(m.src, m.w, m.h, m.r, m.valid) };
       else if (m.cmd === 'ping') out = { ok: 1 };
+      else if (m.cmd === 'flow') out = flow(m);
       var tr = [];
       for (var key in out) if (out[key] && out[key].buffer instanceof ArrayBuffer) tr.push(out[key].buffer);
       self.postMessage({ id: m.id, result: out }, tr);
@@ -725,7 +865,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function' && typ
     }
   };
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { terrain: terrain, edt: edt, gaussSum: gaussSum, boxBlur: boxBlur, Heap: Heap };
+if (typeof module !== 'undefined' && module.exports) module.exports = { terrain: terrain, edt: edt, gaussSum: gaussSum, boxBlur: boxBlur, Heap: Heap, flow: flow, traceRings: traceRings };
 
 </script>
 <script src="vendor/leaflet.js"></script>
@@ -1145,22 +1285,36 @@ function runPool(items, n, fn) {
 }
 
 /* MNT RGE ALTI® (Géoplateforme WMS-R, valeurs brutes float32) */
-function fetchDEM(G, prog) {
-  var z = new Float32Array(G.N).fill(-99999), tiles = gridTiles(G, 1800), done = 0, bytes = 0;
+/* MNT : LiDAR HD (IGN, 0,5 m) là où il existe, complété par le RGE ALTI (zones confidentielles) ;
+   le masque terre/mer reste celui du RGE ALTI pour garder un trait de côte stable (le LiDAR inclut l'estran) */
+var DEM_LAYERS = { rge: 'ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES', lidar: 'IGNF_LIDAR-HD_MNT_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93' };
+function demTile(layer, t) {
+  var url = GPF_WMSR + '?' + qs({ SERVICE: 'WMS', VERSION: '1.3.0', REQUEST: 'GetMap', LAYERS: layer, STYLES: '', CRS: 'EPSG:3857', BBOX: t.bbox, WIDTH: t.tw, HEIGHT: t.th, FORMAT: 'image/x-bil;bits=32' });
+  return getData(url, 'buf', { timeout: 120000 }).then(function (buf) {
+    if (buf.byteLength !== t.tw * t.th * 4) throw new Error('réponse MNT inattendue');
+    var f = new Float32Array(buf), okLE = 0, n = Math.min(f.length, 4000);
+    for (var s = 0; s < n; s++) { var v = f[Math.floor(s * f.length / n)]; if ((v > -100 && v < 3000) || v <= -9999) okLE++; }
+    if (okLE < n * 0.5) { var dv = new DataView(buf); f = new Float32Array(t.tw * t.th); for (var q = 0; q < f.length; q++) f[q] = dv.getFloat32(q * 4, false); }
+    f.bytes = buf.byteLength;
+    return f;
+  });
+}
+function fetchDEM(G, prog, src) {
+  var z = new Float32Array(G.N).fill(-99999), tiles = gridTiles(G, 1800), done = 0, bytes = 0, st = { lidar: 0, rge: 0, lidarFail: false };
   return runPool(tiles, 3, function (t) {
-    var url = GPF_WMSR + '?' + qs({ SERVICE: 'WMS', VERSION: '1.3.0', REQUEST: 'GetMap', LAYERS: 'ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES', STYLES: '', CRS: 'EPSG:3857', BBOX: t.bbox, WIDTH: t.tw, HEIGHT: t.th, FORMAT: 'image/x-bil;bits=32' });
-    return getData(url, 'buf', { timeout: 120000 }).then(function (buf) {
-      if (buf.byteLength !== t.tw * t.th * 4) throw new Error('réponse MNT inattendue');
-      var f = new Float32Array(buf), okLE = 0, n = Math.min(f.length, 4000);
-      for (var s = 0; s < n; s++) { var v = f[Math.floor(s * f.length / n)]; if ((v > -100 && v < 3000) || v === -99999) okLE++; }
-      if (okLE < n * 0.5) { var dv = new DataView(buf); f = new Float32Array(t.tw * t.th); for (var q = 0; q < f.length; q++) f[q] = dv.getFloat32(q * 4, false); }
-      for (var r = 0; r < t.th; r++) for (var c = 0; c < t.tw; c++) {
-        var v2 = f[r * t.tw + c];
-        z[(t.ty + r) * G.w + t.tx + c] = (v2 > -20 && v2 < 5000) ? v2 : -99999;
+    var ps = [demTile(DEM_LAYERS.rge, t)];
+    if (src === 'lidar') ps.push(demTile(DEM_LAYERS.lidar, t).catch(function () { st.lidarFail = true; return null; }));
+    return Promise.all(ps).then(function (r) {
+      var a = r[0], b = r[1] || null;
+      for (var y = 0; y < t.th; y++) for (var x = 0; x < t.tw; x++) {
+        var k = y * t.tw + x, v = a[k], o = (t.ty + y) * G.w + t.tx + x;
+        if (!(v > -20 && v < 5000)) continue;
+        if (b) { var u = b[k]; if (u > -20 && u < 5000) { z[o] = u; st.lidar++; continue; } }
+        z[o] = v; st.rge++;
       }
-      bytes += buf.byteLength; done++; prog(bytes, done + '/' + tiles.length);
+      bytes += a.bytes + (b ? b.bytes : 0); done++; prog(bytes, done + '/' + tiles.length);
     });
-  }).then(function () { return z; });
+  }).then(function () { z.demStats = st; return z; });
 }
 
 /* Zones humides probables (OFB) : on lit le canal alpha des tuiles PNG */
@@ -1192,7 +1346,7 @@ var Work = (function () {
   // contexte restreint), repli automatique sur le thread principal.
   var w = null, seq = 0, pend = {}, mode = null, ready = null, api = null;
   function local() {
-    if (!api) api = new Function($('worker-src').textContent + '\nreturn {terrain:terrain,dist:dist,kernel:kernel,boxBlur:boxBlur};')();
+    if (!api) api = new Function($('worker-src').textContent + '\nreturn {terrain:terrain,dist:dist,kernel:kernel,boxBlur:boxBlur,flow:flow};')();
     return api;
   }
   function runLocal(msg, onp) {
@@ -1204,6 +1358,7 @@ var Work = (function () {
           else if (msg.cmd === 'kernel') out = A.kernel(msg);
           else if (msg.cmd === 'dist') out = A.dist(msg);
           else if (msg.cmd === 'blur') out = { b: A.boxBlur(msg.src, msg.w, msg.h, msg.r, msg.valid) };
+          else if (msg.cmd === 'flow') out = A.flow(msg);
           res(out);
         } catch (e) { rej(e); }
       }, 30);
@@ -1381,6 +1536,7 @@ var MAXPX = (function () {
   return (small || mem <= 2) ? 2.6e6 : mem <= 4 ? 4.2e6 : 6.4e6;
 })();
 var MARGIN_M = 2500; // marge calculée autour d'une vue, pour que les écoulements ne soient pas coupés au bord
+function marginOf(res) { return res <= 10 ? 1000 : MARGIN_M; }
 function bbAround(b, m) { var lat = (b[1] + b[3]) / 2, dy = m / 111320, dx = m / (111320 * Math.cos(lat * Math.PI / 180)); return [b[0] - dx, b[1] - dy, b[2] + dx, b[3] + dy]; }
 function boxKm(b) { var lat = (b[1] + b[3]) / 2; return [(b[2] - b[0]) * 111.32 * Math.cos(lat * Math.PI / 180), (b[3] - b[1]) * 111.32]; }
 function depBox(dep) { var b = dep ? featBbox(dep).slice() : BB_MANCHE.slice(); return [b[0] - 0.03, b[1] - 0.02, b[2] + 0.03, b[3] + 0.02]; }
@@ -1393,7 +1549,7 @@ function planExtent(ext, res, dep) {
   var bb, N;
   if (ext !== 'view') {
     bb = depBox(dep);
-    var cands = [res].concat([50, 75, 100].filter(function (r) { return r > res; }));
+    var cands = (res < 50 ? [] : [res]).concat([50, 75, 100].filter(function (r) { return r > res; }));
     for (var k = 0; k < cands.length; k++) {
       N = makeGrid(bb, cands[k]).N;
       if (N <= MAXPX) {
@@ -1405,14 +1561,14 @@ function planExtent(ext, res, dep) {
   }
   var core = viewCore();
   if (core[2] <= core[0] || core[3] <= core[1]) throw new Error('La vue actuelle est en dehors de la Manche.');
-  bb = bbAround(core, MARGIN_M); N = makeGrid(bb, res).N;
+  bb = bbAround(core, marginOf(res)); N = makeGrid(bb, res).N;
   if (N <= MAXPX) return { ext: 'view', bb: bb, core: core, res: res, N: N, note: '', reqRes: res };
   // vue trop étendue : rectangle de même forme, centré sur la vue, qui tient dans le budget
-  var km = boxKm(core), a = km[0] * 1000 / res, b = km[1] * 1000 / res, mp = 2 * MARGIN_M / res;
+  var km = boxKm(core), a = km[0] * 1000 / res, b = km[1] * 1000 / res, mp = 2 * marginOf(res) / res;
   var sc = (-mp * (a + b) + Math.sqrt(mp * mp * (a + b) * (a + b) - 4 * a * b * (mp * mp - MAXPX * 0.97))) / (2 * a * b);
   var cx = (core[0] + core[2]) / 2, cy = (core[1] + core[3]) / 2, hw = (core[2] - core[0]) * sc / 2, hh = (core[3] - core[1]) * sc / 2;
   var c2 = [cx - hw, cy - hh, cx + hw, cy + hh], k2 = boxKm(c2);
-  bb = bbAround(c2, MARGIN_M);
+  bb = bbAround(c2, marginOf(res));
   return { ext: 'view', bb: bb, core: c2, res: res, N: makeGrid(bb, res).N, reqRes: res,
     note: 'Vue trop étendue pour une maille de ' + res + ' m : calcul sur un rectangle de ' + fmtNum(k2[0], 0) + ' × ' + fmtNum(k2[1], 0) + ' km au centre de la vue (cadre pointillé). Zoomez pour cibler un autre secteur.' };
 }
@@ -1430,18 +1586,31 @@ async function runAnalysis(opts, steps) {
   var G = makeGrid(plan.bb, res);
   R.G = G;
   // 2. MNT
-  st = steps.add('dem', 'Relief — RGE ALTI® (IGN)');
-  R.z = await fetchDEM(G, function (b, t) { st.run(fmtMB(b) + (t ? ' · ' + t : '')); });
-  st.ok(fmtNum(G.w, 0) + ' × ' + fmtNum(G.h, 0) + ' px');
-  // 3. Réseau hydrographique
-  st = steps.add('rivers', "Cours d'eau — BD CARTO® (IGN)");
-  var river = new Uint8Array(G.N);
-  try { var rv = await loadSource('rivers', function (b) { st.run(fmtMB(b)); }); rasterLines(G, rv, river); st.ok(fmtInt(rv.length) + ' tronçons'); R.avail.rivers = true; }
-  catch (e) { st.err('indisponible — IDPR et distances dégradés'); }
+  var demSrc = $('demSel') ? $('demSel').value : 'lidar';
+  st = steps.add('dem', demSrc === 'lidar' ? 'Relief — MNT LiDAR HD (IGN)' : 'Relief — RGE ALTI® (IGN)');
+  R.z = await fetchDEM(G, function (b, t) { st.run(fmtMB(b) + (t ? ' · ' + t : '')); }, demSrc);
+  var ds = R.z.demStats || {}; R.dem = demSrc === 'lidar' && ds.lidar ? 'lidar' : 'rge';
+  st.ok(fmtNum(G.w, 0) + ' × ' + fmtNum(G.h, 0) + ' px' + (demSrc === 'lidar' ? (ds.lidar ? ' · LiDAR ' + fmtNum(100 * ds.lidar / Math.max(1, ds.lidar + ds.rge), 1) + ' %' : ' · LiDAR indisponible, RGE ALTI') : ''));
+  // 3. Réseau hydrographique : BD TOPO (tronçons, buses comprises) aux mailles « site », BD CARTO sinon
+  var river = new Uint8Array(G.N), riverId = new Int16Array(G.N), rv = null, fine = res <= 10;
+  st = steps.add('rivers', fine ? "Cours d'eau — BD TOPO® (IGN)" : "Cours d'eau — BD CARTO® (IGN)");
+  try {
+    if (fine) {
+      rv = await wfsGpf('BDTOPO_V3:troncon_hydrographique', { bbox: plan.bb, props: 'geometrie,nature,persistance,fictif,cpx_toponyme_de_cours_d_eau' }, function (b) { st.run(fmtMB(b)); }).catch(function () { return null; });
+      if (rv && rv.length) rv.forEach(function (f) { f.properties.toponyme = f.properties.cpx_toponyme_de_cours_d_eau; });
+      else rv = null;
+    }
+    if (!rv) { rv = await loadSource('rivers', function (b) { st.run(fmtMB(b)); }); fine = false; }
+    for (var k = 0; k < rv.length && k < 32000; k++) rasterLines(G, [rv[k]], riverId, k + 1);
+    for (var q = 0; q < G.N; q++) if (riverId[q]) river[q] = 1;
+    R.rivFeats = rv; R.riverId = riverId; R.riverSrc = fine ? 'BD TOPO' : 'BD CARTO';
+    st.ok(fmtInt(rv.length) + ' tronçons' + (fine ? ' (BD TOPO)' : '')); R.avail.rivers = true;
+  } catch (e) { st.err('indisponible — IDPR et distances dégradés'); }
   // 4. Analyse du relief (worker)
   st = steps.add('terrain', 'Pentes, écoulements, IDPR, zone non saturée');
   var zCopy = R.z.slice();
-  var T = await Work.run({ cmd: 'terrain', z: zCopy, w: G.w, h: G.h, res: G.res, river: river, params: { talwegAuto: $('talAuto').checked, talwegKm2: +$('talKm2').value, seaAsWater: $('seaWater').checked } }, [zCopy.buffer], function (t) { st.run(t); });
+  R.runId = (runAnalysis.seq = (runAnalysis.seq || 0) + 1);
+  var T = await Work.run({ cmd: 'terrain', z: zCopy, w: G.w, h: G.h, res: G.res, river: river, params: { talwegAuto: $('talAuto').checked, talwegKm2: +$('talKm2').value, seaAsWater: $('seaWater').checked, burn: res <= 25 ? 2 : 0, runId: R.runId } }, [zCopy.buffer], function (t) { st.run(t); });
   Object.assign(R, { slope: T.slope, idpr: T.idpr, hand: T.hand, twi: T.twi, dWater: T.dWater, dRiver: T.dRiver, valid: T.valid });
   st.ok('talwegs ≥ ' + fmtNum(T.talwegArea, 2) + ' km²');
   R.talwegArea = T.talwegArea;
@@ -2061,14 +2230,15 @@ function openInspector(ll, hits) {
   $('insp').hidden = false; $('map-wrap').classList.add('insp-on');
   $('inspBody').scrollTop = 0;
   renderInspector();
+  computeFlow();
   if (!SRC.communes.data) loadSource('communes').then(function () { if (INS.ll === ll) renderInspector(true); }, function () {});
 }
 function closeInspector() {
   $('insp').hidden = true; $('map-wrap').classList.remove('insp-on');
   if (INS.pin) { map.removeLayer(INS.pin); INS.pin = null; }
-  INS.ll = null;
+  INS.ll = null; FLOW.key = null; FLOW.res = null; clearFlow();
 }
-function refreshInspector() { if (INS.ll && !$('insp').hidden) renderInspector(true); }
+function refreshInspector() { if (INS.ll && !$('insp').hidden) { renderInspector(true); if (flowKey() !== FLOW.key) computeFlow(); else drawFlow(); } }
 
 /* ---------- Lecture des critères en un point ---------- */
 function critDesc(R, c, i) {
@@ -2182,6 +2352,7 @@ function analysisHtml(R, i, lon, lat) {
     h += '<tr data-out="' + q[0] + '"' + (!S.crit && S.out === q[0] ? ' class="cur"' : '') + '><td>' + q[1] + '<br><small>moyenne de la zone ' + fmtNum(m.i[q[0]], 2) + '</small></td><td>' + bar(v, RAMP[q[0]][3]) + ' <b>' + fmtNum(v, 2) + '</b></td><td>' + tag(k, q[0]) + '</td></tr>';
   });
   h += '</table><p class="hint">Cliquez une ligne pour afficher cette carte. Classes : ' + (S.cls === 'q' ? 'quintiles de la zone calculée' : 'seuils fixes') + '.</p></section>';
+  h += '<section id="flowSec">' + flowHtml() + '</section>';
   // 2. Pourquoi cette valeur ?
   var out = S.crit ? 'V' : S.out;
   h += '<section><h3>Pourquoi cette valeur ?</h3>';
@@ -2291,14 +2462,33 @@ function onHover(e) {
     if (!t) { el.hidden = true; return; }
     el.innerHTML = t + '<div class="hk">Cliquer pour le détail</div>';
     el.hidden = false;
-    var W = map.getSize(), x = cp.x + 16, y = cp.y + 16;
-    if (x + el.offsetWidth > W.x - 8) x = cp.x - el.offsetWidth - 12;
+    var W = map.getSize(), x = cp.x + 16, y = cp.y + 16, right = W.x - (INS.ll && !$('insp').hidden && window.innerWidth > 760 ? 404 : 0);
+    if (x + el.offsetWidth > right - 8) x = cp.x - el.offsetWidth - 12;
     if (y + el.offsetHeight > W.y - 8) y = cp.y - el.offsetHeight - 12;
     el.style.left = x + 'px'; el.style.top = y + 'px';
   });
 }
 function initInspector() {
+  flowInit();
   map.on('click', onMapClick);
+  $('inspBody').addEventListener('change', function (e) {
+    if (e.target.id === 'flowOn') { FLOW.on = e.target.checked; store('flowOn', FLOW.on); FLOW.key = null; computeFlow(); }
+  });
+  $('inspBody').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-thr]');
+    if (b) { FLOW.thr = +b.dataset.thr; store('flowThr', FLOW.thr); computeFlow(); return; }
+    var jb = e.target.closest('button[data-junc]');
+    if (jb) {
+      var Rr = S.R, fr = FLOW.res && FLOW.res.f;
+      if (jb.dataset.junc === '1' && fr && fr.firstRiver > 0) FLOW.at = { run: Rr.runId, from: Rr.G.idx(INS.ll.lng, INS.ll.lat), i: fr.path[fr.firstRiver] };
+      else FLOW.at = null;
+      computeFlow(); return;
+    }
+    var sb = e.target.closest('button[data-snap]');
+    if (sb) { FLOW.snap = sb.dataset.snap === '1'; store('flowSnap', FLOW.snap); computeFlow(); return; }
+    if (e.target.id === 'flowZoom' && FLOW.res && FLOW.res.up && FLOW.res.up.length) { var ins = $('insp'), wide = ins && !ins.hidden && window.innerWidth > 760; map.fitBounds(L.polygon(FLOW.res.up).getBounds().extend(L.polyline(FLOW.res.path).getBounds()), { paddingTopLeft: [30, 30], paddingBottomRight: [wide ? ins.offsetWidth + 40 : 30, 30] }); return; }
+    if (e.target.id === 'flowExp') exportFlow();
+  });
   map.on('mousemove', onHover);
   map.on('mouseout', function () { $('hov').hidden = true; map.getContainer().classList.remove('on-pt'); });
   $('inspClose').addEventListener('click', closeInspector);
@@ -2307,6 +2497,164 @@ function initInspector() {
     S.out = tr.dataset.out; S.crit = null; setPressed('outSeg', 'data-out', S.out); buildCritList(); renderResult(); renderSummary();
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (PARC.on) parcStop(); else if (INS.ll) closeInspector(); } });
+}
+
+/* ========================================================================
+ * Écoulements : bassin versant amont et trajet aval du point cliqué
+ * ====================================================================== */
+var FLOW = { on: store('flowOn') !== false, thr: +(store('flowThr') || 0.01), snap: store('flowSnap') !== false, key: null, res: null, group: null };
+function flowInit() {
+  map.createPane('flow').style.zIndex = 610;
+  map.getPane('flow').style.pointerEvents = 'none';
+  FLOW.group = L.layerGroup().addTo(map);
+}
+function pxLL(G, x, y) { var ll = fromMerc(G.x0 + x * G.px, G.y0 - y * G.px); return [ll[1], ll[0]]; }
+function ringsLL(G, rings) { return rings.map(function (r) { return r.map(function (p) { return pxLL(G, p[0], p[1]); }); }); }
+function ringArea(r) { var s = 0; for (var i = 0; i + 1 < r.length; i++) s += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return s / 2; }
+function inRing(x, y, r) { var c = false; for (var i = 0, j = r.length - 1; i < r.length; j = i++) { var a = r[i], b = r[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
+// anneaux (pixels) -> MultiPolygon GeoJSON : les anneaux positifs sont extérieurs, les négatifs des trous
+function ringsToMulti(G, rings) {
+  var outs = [], holes = [];
+  rings.forEach(function (r) { (ringArea(r) > 0 ? outs : holes).push(r); });
+  var polys = outs.map(function (o) { return { o: o, a: Math.abs(ringArea(o)), h: [] }; });
+  holes.forEach(function (hr) {
+    var best = null; polys.forEach(function (p) { if (inRing(hr[0][0] + 0.5, hr[0][1] + 0.5, p.o) && (!best || p.a < best.a)) best = p; });
+    if (best) best.h.push(hr);
+  });
+  var cv = function (r) { return r.map(function (p) { var ll = pxLL(G, p[0], p[1]); return [+ll[1].toFixed(6), +ll[0].toFixed(6)]; }); };
+  return { type: 'MultiPolygon', coordinates: polys.map(function (p) { return [cv(p.o)].concat(p.h.map(cv)); }) };
+}
+function flowKey() {
+  var R = S.R; if (!R || !INS.ll || !R.runId) return null;
+  var i = flowCell(R); return i < 0 ? null : R.runId + ':' + i + ':' + FLOW.thr + ':' + (FLOW.at ? 'j' : FLOW.snap);
+}
+// cellule de départ : le point cliqué, ou sa jonction avec le réseau (FLOW.at)
+function flowCell(R) {
+  var i = R.G.idx(INS.ll.lng, INS.ll.lat);
+  if (FLOW.at && (FLOW.at.run !== R.runId || FLOW.at.from !== i)) FLOW.at = null;
+  return FLOW.at ? FLOW.at.i : i;
+}
+function clearFlow() { if (FLOW.group) FLOW.group.clearLayers(); }
+function computeFlow() {
+  var R = S.R, key = flowKey();
+  if (!FLOW.on || !key) { clearFlow(); updateFlowSec(); return; }
+  if (FLOW.key === key && FLOW.res) { drawFlow(); updateFlowSec(); return; }
+  var i = flowCell(R), junc = !!FLOW.at;
+  FLOW.key = key; FLOW.res = null; clearFlow();
+  if (!R.valid[i]) { FLOW.res = { err: 'Ce point est en mer ou hors du relief calculé.' }; updateFlowSec(); return; }
+  updateFlowSec();
+  Work.run({ cmd: 'flow', i: i, runId: R.runId, thr: FLOW.thr, snapM: junc || FLOW.snap ? 25 : 0 }).then(function (f) {
+    if (FLOW.key !== key) return;
+    FLOW.res = postFlow(R, f); FLOW.res.junc = junc; drawFlow(); updateFlowSec();
+  }, function (e) {
+    if (FLOW.key !== key) return;
+    FLOW.res = { err: /stale/.test(e.message) ? 'Relancez le calcul pour interroger les écoulements.' : 'Calcul des écoulements impossible (' + e.message + ').' };
+    updateFlowSec();
+  });
+}
+function postFlow(R, f) {
+  var G = R.G, w = G.w, out = { f: f };
+  out.up = ringsLL(G, f.upRings);
+  out.cor = ringsLL(G, f.corRings);
+  out.path = Array.prototype.map.call(f.path, function (c) { var x = c % w, y = (c - x) / w; return pxLL(G, x + 0.5, y + 0.5); });
+  // distance le long du trajet jusqu'au premier cours d'eau
+  var acc = 0, dRiv = null;
+  for (var k = 1; k < f.path.length; k++) {
+    var a = f.path[k - 1], b = f.path[k], ax = a % w, ay = (a - ax) / w, bx = b % w, by = (b - bx) / w;
+    acc += G.res[ay] * Math.hypot(bx - ax, by - ay);
+    if (k === f.firstRiver) dRiv = acc;
+  }
+  if (f.firstRiver === 0) dRiv = 0;
+  out.dRiv = dRiv;
+  if (f.firstRiver >= 0 && R.riverId) {
+    var id = R.riverId[f.path[f.firstRiver]] - 1, rp = id >= 0 && R.rivFeats ? R.rivFeats[id].properties : null;
+    out.river = rp ? (rp.toponyme || rp.nom || rp.cpx_toponyme_de_cours_d_eau || '') : '';
+  }
+  // pressions situées dans le bassin amont
+  var cb = f.cbox, inUp = function (c) { var ll = c.geometry.coordinates, i = G.idx(ll[0], ll[1]); if (i < 0) return false; var x = i % w, y = (i - x) / w; x -= cb[0]; y -= cb[1]; return x >= 0 && y >= 0 && x < cb[2] && y < cb[3] && f.crop[y * cb[2] + x] === 1; };
+  out.icpe = (R.icpe || []).filter(function (q) { return icpeWeight(q.properties, S.cmp) > 0 && inUp(q); });
+  out.step = (R.step || []).filter(inUp);
+  // enjeux traversés par le couloir
+  var ppe = {}, aac = {}, tested = 0;
+  for (var j = 0; j < f.cor.length && tested < 400; j++) {
+    var c = f.cor[j]; if (!(R.ppeM && R.ppeM[c]) && !(R.aacM && R.aacM[c])) continue; tested++;
+    var x2 = c % w, y2 = (c - x2) / w, ll2 = pxLL(G, x2 + 0.5, y2 + 0.5);
+    if (R.ppeM && R.ppeM[c]) featsAt(SRC.ppe.data, ll2[1], ll2[0]).forEach(function (q) { ppe[LAY.ppe.name(q.properties)] = 1; });
+    if (R.aacM && R.aacM[c]) featsAt(SRC.aac.data, ll2[1], ll2[0]).forEach(function (q) { aac[q.properties.NomDeAACAdministratif || q.properties.CdAAC] = 1; });
+  }
+  out.ppe = Object.keys(ppe); out.aac = Object.keys(aac);
+  var bn = [];
+  (R.baign || []).forEach(function (q) {
+    var c = q.geometry.coordinates, best = Infinity;
+    for (var k2 = 0; k2 < out.path.length; k2 += 2) { var d = haversine(c[1], c[0], out.path[k2][0], out.path[k2][1]); if (d < best) best = d; }
+    if (best < 500) bn.push({ nom: q.properties.nom, d: best });
+  });
+  out.baign = bn.sort(function (a, b) { return a.d - b.d; });
+  return out;
+}
+function drawFlow() {
+  clearFlow(); var o = FLOW.res; if (!o || o.err || !FLOW.on) return;
+  if (o.up.length) L.polygon(o.up, { pane: 'flow', interactive: false, color: '#1d4ed8', weight: 2.5, dashArray: '7 5', fillColor: '#3b82f6', fillOpacity: 0.1 }).addTo(FLOW.group);
+  if (o.cor.length) L.polygon(o.cor, { pane: 'flow', interactive: false, color: '#0e7490', weight: 1, opacity: 0.6, fillColor: '#22d3ee', fillOpacity: 0.32 }).addTo(FLOW.group);
+  if (o.path.length > 1) {
+    L.polyline(o.path, { pane: 'flow', interactive: false, color: '#fffdf7', weight: 6, opacity: 0.9 }).addTo(FLOW.group);
+    L.polyline(o.path, { pane: 'flow', interactive: false, color: '#0b3c7a', weight: 3 }).addTo(FLOW.group);
+    L.circleMarker(o.path[o.path.length - 1], { pane: 'flow', interactive: false, radius: 5, color: '#0b3c7a', weight: 2, fillColor: '#fffdf7', fillOpacity: 1 }).addTo(FLOW.group);
+  }
+}
+function fmtArea(m2) { return m2 >= 1e6 ? fmtNum(m2 / 1e6, m2 >= 1e8 ? 0 : 2) + ' km²' : m2 >= 1e4 ? fmtNum(m2 / 1e4, 1) + ' ha' : fmtInt(m2) + ' m²'; }
+function flowHtml() {
+  var h = '<h3>Écoulements <label class="tog2"><input type="checkbox" id="flowOn"' + (FLOW.on ? ' checked' : '') + '> afficher</label></h3>';
+  if (!FLOW.on) return h + '<p class="hint">Cochez pour dessiner le bassin versant amont de ce point et son trajet aval.</p>';
+  var o = FLOW.res;
+  if (!o) return h + '<p class="hint">Calcul du bassin versant amont et du trajet aval…</p>';
+  if (o.err) return h + '<p class="hint">' + esc(o.err) + '</p>';
+  var f = o.f, R = S.R;
+  h += '<div class="flg"><span><i class="lg-up"></i>bassin amont</span><span><i class="lg-path"></i>trajet le plus probable</span><span><i class="lg-cor"></i>couloir d\u2019incertitude</span></div>';
+  if (o.junc) h += '<p class="hint">Bassin du cours d\u2019eau au point où l\u2019écoulement issu du point cliqué le rejoint. <button class="chip" data-junc="0">Revenir au point cliqué</button></p>';
+  else if (f.snapped) h += '<p class="hint">Point recalé de ' + fmtDist(f.snapD) + ' sur le talweg du cours d\u2019eau voisin pour tracer son bassin. <button class="chip" data-snap="0">Utiliser le point exact</button></p>';
+  else {
+    if (f.firstRiver > 0 && f.area < 1e4 && o.dRiv != null) h += '<p class="hint">Point sur un versant : son bassin propre est très petit. <button class="chip" data-junc="1">Bassin du cours d\u2019eau rejoint (' + fmtDist(o.dRiv) + ' en aval)</button></p>';
+    if (!FLOW.snap) h += '<p class="hint">Bassin du point exact. <button class="chip" data-snap="1">Recaler sur un cours d\u2019eau à moins de 25 m</button></p>';
+  }
+  // bassin amont
+  var mean = function (q) {
+    var a = R.idx[S.cmp][q], cb = f.cbox, s = 0, n = 0;
+    for (var y = 0; y < cb[3]; y++) for (var x = 0; x < cb[2]; x++) { if (!f.crop[y * cb[2] + x]) continue; var i = (y + cb[1]) * R.G.w + x + cb[0]; if (!R.dom[i]) continue; var v = V8(a, i); if (v === v) { s += v; n++; } }
+    return n ? s / n : NaN;
+  };
+  h += '<table class="cr"><tr><td><b>Bassin versant amont</b><br><small>' + fmtInt(f.n) + (f.n > 1 ? ' mailles' : ' maille') + ' de ' + R.res + ' m</small></td><td><b>' + fmtArea(f.area) + '</b></td></tr>';
+  if (f.n > 1) h += '<tr><td>Vulnérabilité intrinsèque moyenne du bassin<br><small>synthèse moyenne ' + fmtNum(mean('G'), 2) + '</small></td><td>' + bar(mean('V'), RAMP.V[3]) + ' ' + fmtNum(mean('V'), 2) + '</td></tr>';
+  h += '<tr><td>Pressions situées dans le bassin</td><td>' + fmtInt(o.icpe.length) + ' ICPE · ' + fmtInt(o.step.length) + ' STEU</td></tr></table>';
+  if (f.trunc) h += '<p class="note warn">Le bassin déborde de la zone calculée : la surface indiquée est un minimum. Calculez la Manche entière, ou une vue plus large, pour le bassin complet.</p>';
+  var top = o.icpe.map(function (q) { return { t: 'ICPE', n: q.properties.nom, w: icpeWeight(q.properties, S.cmp) }; }).concat(o.step.map(function (q) { return { t: 'STEU', n: q.properties.NomOuvrageDepollution, w: stepWeight(q.properties) }; })).sort(function (a, b) { return b.w - a.w; }).slice(0, 4);
+  if (top.length) h += '<p class="hint" style="margin-top:4px">Principales : ' + top.map(function (q) { return '<span class="kd ' + q.t.toLowerCase() + '">' + q.t + '</span> ' + esc(q.n || '?'); }).join(' · ') + '</p>';
+  // trajet aval
+  var t = [];
+  if (o.dRiv === 0) t.push('Le point est sur un cours d\u2019eau' + (o.river ? ' (« ' + esc(o.river) + ' »)' : '') + '.');
+  else if (o.dRiv != null) t.push('Rejoint ' + (o.river ? 'le cours d\u2019eau « ' + esc(o.river) + ' »' : 'le réseau hydrographique') + ' après <b>' + fmtDist(o.dRiv) + '</b>.');
+  else t.push('Ne rejoint aucun cours d\u2019eau cartographié avant ' + (f.end === 'mer' ? 'la mer' : 'le bord de la zone calculée') + '.');
+  t.push(f.end === 'mer' ? 'Atteint le littoral après <b>' + fmtDist(f.len) + '</b>.' : 'Sort de la zone calculée après <b>' + fmtDist(f.len) + '</b> : la suite du trajet n\u2019est pas représentée.');
+  if (o.ppe.length) t.push('Traverse ' + o.ppe.map(function (n) { return 'le périmètre de protection éloignée ' + esc(n.replace(/^PPE /, 'n° ')); }).join(', ') + '.');
+  if (o.aac.length) t.push('Traverse l\u2019aire d\u2019alimentation de captage ' + o.aac.map(function (n) { return '« ' + esc(n) + ' »'; }).join(', ') + '.');
+  if (o.baign.length) t.push('Passe à ' + fmtDist(o.baign[0].d) + ' du site de baignade « ' + esc(o.baign[0].nom || '') + ' ».');
+  h += '<p class="why" style="margin-top:8px"><b>Trajet aval.</b> ' + t.join(' ') + '</p>';
+  h += '<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="hint" style="margin:0">Couloir :</span>' +
+    [[0.05, '5 % du flux'], [0.01, '1 %'], [0.001, '0,1 %']].map(function (q) { return '<button class="chip" data-thr="' + q[0] + '" aria-pressed="' + (Math.abs(FLOW.thr - q[0]) < 1e-9 ? 'true' : 'false') + '">' + q[1] + '</button>'; }).join('') + '</div>';
+  h += '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><button class="chip" id="flowZoom">Zoomer sur le bassin</button><button class="chip" id="flowExp">Exporter (GeoJSON)</button></div>';
+  h += '<p class="hint">Calculé sur le ' + (R.dem === 'lidar' ? 'MNT LiDAR HD' : 'RGE ALTI') + ' à ' + R.res + ' m, réseau ' + (R.riverSrc || 'BD CARTO') + (R.res <= 25 ? ' gravé de 2 m (passage sous les remblais)' : '') + '. Le couloir réunit les mailles qui reçoivent au moins ' + fmtNum(100 * FLOW.thr, FLOW.thr < 0.01 ? 1 : 0) + ' % du flux en écoulement multidirectionnel, plus une maille de part et d\u2019autre du trajet le plus probable.' + (R.res >= 50 ? ' À cette maille, les petits bassins sont approximatifs : passez à 10 ou 5 m sur la vue pour un site.' : '') + '</p>';
+  return h;
+}
+function updateFlowSec() { var el = $('flowSec'); if (el) el.innerHTML = flowHtml(); }
+function exportFlow() {
+  var o = FLOW.res, R = S.R; if (!o || o.err || !R) return;
+  var f = o.f, ll = INS.ll, feats = [
+    { type: 'Feature', properties: { objet: 'point', lon: +ll.lng.toFixed(6), lat: +ll.lat.toFixed(6) }, geometry: { type: 'Point', coordinates: [+ll.lng.toFixed(6), +ll.lat.toFixed(6)] } },
+    { type: 'Feature', properties: { objet: 'bassin versant amont', surface_m2: Math.round(f.area), tronque: f.trunc, maille_m: R.res, mnt: R.dem === 'lidar' ? 'LiDAR HD' : 'RGE ALTI' }, geometry: ringsToMulti(R.G, f.upRings) },
+    { type: 'Feature', properties: { objet: 'trajet aval (D8)', longueur_m: Math.round(f.len), arrivee: f.end === 'mer' ? 'littoral' : 'bord de la zone calculée' }, geometry: { type: 'LineString', coordinates: o.path.map(function (p) { return [+p[1].toFixed(6), +p[0].toFixed(6)]; }) } },
+    { type: 'Feature', properties: { objet: 'couloir d\u2019incertitude', seuil_flux: FLOW.thr }, geometry: ringsToMulti(R.G, f.corRings) }
+  ];
+  download('lyza-ecoulements-' + stamp() + '.geojson', new Blob([JSON.stringify({ type: 'FeatureCollection', features: feats })], { type: 'application/geo+json' }));
 }
 
 /* ========================================================================
@@ -2861,7 +3209,10 @@ function buildMethod() {
     '<li><b>Facteurs explicatifs</b> (bouton sous « Carte affichée ») : chaque secteur prend la couleur du facteur qui tire le plus sa note au-dessus de la moyenne, l\u2019intensité suit le niveau de l\u2019indice.</li>' +
     '<li><b>Territoires</b> : la fiche d\u2019une commune, d\u2019une intercommunalité ou d\u2019un bassin versant montre ce qui le distingue de la moyenne, facteur par facteur.</li>' +
     '<li><b>Parcelles cadastrales</b> (bouton « Parcelles » sur la carte ou onglet Territoires) : cliquez les parcelles à étudier (un second clic les retire), fusionnez-les en un contour, puis lisez la fiche du site : indices moyens et maximaux, facteurs, milieu, pressions à moins de 1 km et enjeux. « Calculer à 25 m sur ce secteur » relance le calcul au plus fin autour de la sélection. Les parcelles viennent de l\u2019API Carto de l\u2019IGN (cadastre).</li></ul></div>' +
-    '<div class="card"><h2>Maille et emprise</h2><p>La Manche entière se calcule jusqu\u2019à 50 m sur ordinateur (75 m sur téléphone). La maille de 25 m porte sur la vue actuelle : une marge de 2,5 km est calculée autour de la vue pour ne pas couper les écoulements, puis retirée. Si la vue est trop étendue pour la maille choisie, le calcul est réduit à un rectangle au centre de la vue (cadre pointillé). L\u2019estimation sous le choix de la maille indique la taille du calcul avant de le lancer.</p></div>' +
+    '<div class="card"><h2>Relief : LiDAR HD</h2><p>Le relief vient par défaut du <b>MNT LiDAR HD</b> de l\u2019IGN (pas de 0,5 m, au moins 10 impulsions au m²), lu sur la Géoplateforme et complété par le RGE ALTI® dans les zones confidentielles (ZICAD) où le LiDAR n\u2019est pas diffusé. Le trait de côte reste celui du RGE ALTI, car le LiDAR décrit aussi l\u2019estran. Comparé au RGE ALTI (en grande partie photogrammétrique au pas de 5 m dans la Manche), le LiDAR est nettement moins bruité et restitue les fossés, talus et chemins creux qui orientent le ruissellement dans le bocage et les marais. Le gain est modeste à 50–100 m (pentes et hauteurs au-dessus du drain un peu plus justes) et devient décisif aux mailles « site » de 10 et 5 m.</p>' +
+    '<p>Aux mailles de 10 et 5 m, le réseau hydrographique vient de la <b>BD TOPO</b> (tronçons, buses comprises) au lieu de la BD CARTO, et il est « gravé » de 2 m dans le relief (dès 25 m) pour que l\u2019eau passe sous les remblais routiers comme dans la réalité. Les sols (1/250 000), l\u2019hydrogéologie et l\u2019occupation du sol (1/100 000) gardent leur échelle d\u2019origine : la maille fine affine surtout le relief et les écoulements.</p></div>' +
+    '<div class="card"><h2>Bassin versant amont et trajet aval</h2><p>Un clic calcule, sur le relief comblé et les directions d\u2019écoulement du calcul en cours : le <b>bassin versant amont</b> (toutes les mailles qui s\u2019écoulent vers le point), le <b>trajet aval le plus probable</b> (plus forte pente, D8) jusqu\u2019au cours d\u2019eau puis au littoral, et un <b>couloir d\u2019incertitude</b>. Le couloir réunit les mailles qui reçoivent au moins 1 % du flux (réglable : 5 %, 1 %, 0,1 %) quand l\u2019écoulement se répartit entre toutes les pentes descendantes (méthode de Freeman), plus une maille de part et d\u2019autre du trajet ; une fois dans un cours d\u2019eau cartographié, l\u2019écoulement suit le lit. Un point cliqué à moins de 25 m (ou d\u2019une maille) d\u2019un cours d\u2019eau cartographié est recalé sur la maille la plus drainante du voisinage, c\u2019est-à-dire le talweg réel du MNT (le tracé BD TOPO peut s\u2019en écarter de quelques mètres) ; un bouton permet de garder le point exact. Depuis un versant, un bouton trace le bassin du cours d\u2019eau au point où l\u2019écoulement le rejoint. Si le bassin touche le bord de la zone calculée, sa surface est un minimum. L\u2019inspecteur indique aussi les installations classées et stations d\u2019épuration du bassin amont, et les périmètres, aires d\u2019alimentation et baignades traversés à l\u2019aval. Le tout s\u2019exporte en GeoJSON.</p><p>Limites : drainage agricole, fossés non cartographiés et ouvrages sont ignorés au-delà de ce que montre le relief ; les eaux souterraines ne suivent pas forcément les bassins topographiques (cas du socle fracturé et des calcaires).</p></div>' +
+    '<div class="card"><h2>Maille et emprise</h2><p>La Manche entière se calcule jusqu\u2019à 50 m sur ordinateur (75 m sur téléphone). Les mailles de 25, 10 et 5 m portent sur la vue actuelle : une marge (2,5 km, ou 1 km à 10 et 5 m) est calculée autour de la vue pour ne pas couper les écoulements, puis retirée. Si la vue est trop étendue pour la maille choisie, le calcul est réduit à un rectangle au centre de la vue (cadre pointillé). L\u2019estimation sous le choix de la maille indique la taille du calcul avant de le lancer.</p></div>' +
     '<div class="card"><h2>Eaux souterraines</h2><p>Méthode inspirée des cartographies de vulnérabilité intrinsèque du BRGM (guide de délimitation des aires d\u2019alimentation de captages et de leur vulnérabilité) : infiltration (IDPR), épaisseur de zone non saturée, sol, nature de l\u2019aquifère, pente.</p>' + critTbl('ESO') + '</div>' +
     '<div class="card"><h2>Eaux superficielles</h2><p>Approche par transfert de surface : ruissellement (IDPR), pente, proximité du réseau et du littoral, aptitude du sol au ruissellement, occupation du sol, zones saturées.</p>' + critTbl('ESU') + '</div>' +
     '<div class="card"><h2>Calculs sur le relief</h2><ul>' +
@@ -2908,6 +3259,7 @@ function updateEstimate() {
   var px = fmtNum(p.N / 1e6, 1) + ' M de pixels', t;
   if (p.ext === 'dep') t = 'Manche entière à ' + p.res + ' m · ' + px + (p.res !== res ? ' — ' + res + ' m serait trop lourd pour ce navigateur : calcul à ' + p.res + ' m (ou passez en « Vue actuelle »).' : '.');
   else { var k = boxKm(p.core); t = 'Vue actuelle à ' + res + ' m · ' + fmtNum(k[0], 0) + ' × ' + fmtNum(k[1], 0) + ' km · ' + px + (p.note ? ' — vue trop étendue : calcul réduit au centre de la vue.' : '.'); }
+  if (p.res <= 10) t += ' Réseau hydrographique BD TOPO ; sols, géologie et occupation du sol restent à leur échelle d\u2019origine (1/50 000 à 1/250 000).';
   if (p.N > 3e6) t += ' Calcul plus long (une à trois minutes).';
   el.textContent = t; el.className = 'hint est' + (p.note || p.res !== res ? ' warn' : '');
 }
@@ -2988,7 +3340,7 @@ function boot() {
   $('extDep').addEventListener('click', function () { setExt('dep'); });
   $('extView').addEventListener('click', function () { setExt('view'); });
   $('resSel').addEventListener('change', function () {
-    if (this.value === '25' && S.ext === 'dep') { setExt('view'); toast('À 25 m, le calcul porte sur la vue actuelle : zoomez sur le secteur à étudier.', 6000); }
+    if (+this.value <= 25 && S.ext === 'dep') { setExt('view'); toast('À ' + this.value + ' m, le calcul porte sur la vue actuelle : zoomez sur le secteur à étudier.', 6000); }
     updateEstimate();
   });
   var estT = null; map.on('moveend', function () { clearTimeout(estT); estT = setTimeout(updateEstimate, 250); });
