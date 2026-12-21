@@ -666,6 +666,15 @@ principal si le navigateur refuse le worker).
   ESU (48 % des ZH probables à < 1 m contre 3 % ailleurs) ; la zone non
   saturée ESO reste par défaut la hauteur au-dessus du drain, mieux corrélée
   aux piézomètres (ρ 0,62 contre 0,43), le modèle étant une option.
+- **Trajet souterrain** (`particles.js`, commande `track` du worker) : 2 000
+  particules en marche aléatoire dans la nappe modélisée, vers l'aval
+  (résurgences, cours d'eau, temps de séjour) ou l'amont (zone
+  d'alimentation, âge). Position verticale suivie par fraction de flux :
+  recharge au sommet, débordement prélevé au sommet. Temps = ne·h·surface /
+  débit, ne par lithologie (valeurs génériques modifiables). Tests : bilan
+  de masse 3e-8, temps à moins de 1,5 % de la solution analytique, dualité
+  aval/amont dans le bruit d'échantillonnage. Régime permanent, pompages
+  non représentés, pas encore confronté à des âges ou sources mesurés.
 - **Mailles** : budget de pixels selon l'appareil (6,4 M sur ordinateur,
   2,6 M sur téléphone) ; Manche entière jusqu'à 50 m ; 25 m sur la vue
   actuelle, avec 2,5 km de marge calculée pour les écoulements et

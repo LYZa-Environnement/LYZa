@@ -201,7 +201,8 @@ table.tt tr{cursor:pointer}
 #parcFiche,#insp .ib{overflow-wrap:anywhere}
 .tog2{font:400 11.5px Verdana,sans-serif;color:var(--ink-dim);margin-left:6px;cursor:pointer}.tog2 input{vertical-align:middle;accent-color:var(--accent)}
 .flg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--ink-dim);margin:0 0 6px}.flg i{display:inline-block;width:16px;height:9px;margin-right:4px;vertical-align:middle;border-radius:2px}
-.gwt{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:4px}.gwt th{text-align:left;font-weight:700;color:var(--ink-dim);padding:2px 3px}.gwt td{padding:2px 3px;border-top:1px solid var(--line,#e5e0d4);vertical-align:middle}.gwt td:first-child{width:42%}.gwt td:nth-child(2){width:24%}.gwt td:nth-child(3){width:14%}.gwt input::-webkit-inner-spin-button,.gwt input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}.gwt input[type=number]{-moz-appearance:textfield}.gwt input{width:100%;min-width:0;box-sizing:border-box;font-size:11.5px;padding:3px 4px}table.gwv{margin-top:6px}table.gwv th{font-size:11px;text-align:left;color:var(--ink-dim);font-weight:700}
+.gwt{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:4px}.gwt th{text-align:left;font-weight:700;color:var(--ink-dim);padding:2px 3px}.gwt td{padding:2px 3px;border-top:1px solid var(--line,#e5e0d4);vertical-align:middle}.gwt td:first-child{width:36%}.gwt td:nth-child(2){width:21%}.gwt td:nth-child(3){width:12%}.gwt td:nth-child(5){width:13%}.gwt input::-webkit-inner-spin-button,.gwt input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}.gwt input[type=number]{-moz-appearance:textfield}.gwt input{width:100%;min-width:0;box-sizing:border-box;font-size:11.5px;padding:3px 4px}table.gwv{margin-top:6px}table.gwv th{font-size:11px;text-align:left;color:var(--ink-dim);font-weight:700}
+.pt-anim{position:absolute;left:0;top:0;pointer-events:none;z-index:450}.flg .lg-pass{background:rgba(14,116,144,.55)}.flg .lg-orig{background:rgba(234,88,12,.8)}.flg .lg-dot{width:10px!important;height:10px!important;border-radius:50%!important;border:2px solid;background:#fff}.flg .lg-t{width:9px!important;margin:0 2px 0 4px!important}
 .flg .lg-up{border:2px dashed #1d4ed8;background:rgba(59,130,246,.12)}.flg .lg-env{border:1px dotted #3b82f6;background:rgba(147,197,253,.3)}.flg .lg-path{height:3px;background:#0b3c7a}.flg .lg-cor{background:rgba(34,211,238,.45);border:1px solid #0e7490}
 .insx h4{margin:12px 0 4px;font-size:13px;font-family:var(--font-heading)}
 #parcFiche{margin-top:10px;border-top:2px solid var(--ink);padding-top:8px;font-size:12.5px}
@@ -856,7 +857,7 @@ function nappe(msg) {
   var Q = new Float32Array(N);
   for (k = 0; k < no; k++) { c = order[k]; var r0 = res[(c - c % w) / w]; Q[c] = P[c] * r0 * r0; }
   for (k = no - 1; k >= 0; k--) { c = order[k]; cnt = mfdRecv(c, nb, wt); for (j = 0; j < cnt; j++) Q[nb[j]] += Q[c] * wt[j]; }
-  var W = new Float32Array(N), dep = new Float32Array(N).fill(NaN), sat = new Uint8Array(N);
+  var W = new Float32Array(N), dep = new Float32Array(N).fill(NaN), sat = new Uint8Array(N), ex = new Uint8Array(N);
   var nDrain = 0, nSat = 0;
   for (k = 0; k < no; k++) {
     c = order[k]; var zc = z[c];
@@ -867,7 +868,7 @@ function nappe(msg) {
       var coast = false;
       if (!river[c]) for (j = 0; j < 8 && !coast; j++) { var nx = cx + MDX[j], ny = cy + MDY[j]; if (nx >= 0 && ny >= 0 && nx < w && ny < HY.h && !(z[ny * w + nx] === z[ny * w + nx])) coast = true; }
       W[c] = coast ? Math.min(zc, SEA) : zc; dep[c] = zc - W[c];
-      sat[c] = dep[c] <= 0 ? 255 : 0; nDrain++; continue;
+      sat[c] = dep[c] <= 0 ? 255 : 0; nDrain++; ex[c] = river[c] ? 1 : coast ? 2 : 3; continue;
     }
     var ddx = d % w - cx, ddy = (d - d % w) / w - cy, dl = res[cy] * Math.sqrt(ddx * ddx + ddy * ddy);
     var q = Q[c] / res[cy], Kc = K[c] > 0 ? K[c] : 1e-9, bc = B[c] > 0 ? B[c] : 1, zb = zc - bc, bq = zb - W[d];
@@ -878,8 +879,133 @@ function nappe(msg) {
       sat[c] = Math.max(1, Math.min(254, Math.round(254 * (qs < 0 ? 0 : qs))));
     } else { W[c] = zb + hc; dep[c] = bc - hc; }
   }
-  Q = null; W = null;
+  Q = null;
+  // 3. Bilan de masse pour le suivi de particules (de l'amont vers l'aval) : flux entrant + recharge = Qt ;
+  //    dans une maille où la nappe affleure, ce que l'aquifère ne peut transmettre (au-delà de K·b·gradient)
+  //    ressort ; le reste (Qo) est partagé entre les mailles aval comme le flux de recharge.
+  var Qt = new Float32Array(N), Qo = new Float32Array(N), Hs = new Float32Array(N);
+  for (k = no - 1; k >= 0; k--) {
+    c = order[k]; var zc2 = z[c]; if (!(zc2 === zc2)) continue;
+    var cy2 = (c - c % w) / w, a2 = res[cy2] * res[cy2], tot = Qt[c] + P[c] * a2;
+    Qt[c] = tot;
+    if (ex[c]) { Qo[c] = 0; continue; }
+    var bc2 = B[c] > 0 ? B[c] : 1, d2 = rec[c], out = tot;
+    Hs[c] = Math.max(0.05, bc2 - dep[c]);
+    if (sat[c] > 0 && sat[c] < 255 && d2 >= 0) {
+      var dx2 = d2 % w - c % w, dy2 = (d2 - d2 % w) / w - cy2, dl2 = res[cy2] * Math.sqrt(dx2 * dx2 + dy2 * dy2);
+      var capQ = (K[c] > 0 ? K[c] : 1e-9) * bc2 * Math.max(0, zc2 - W[d2]) / dl2 * res[cy2];
+      if (tot > capQ) out = capQ;
+    }
+    Qo[c] = out;
+    cnt = mfdRecv(c, nb, wt);
+    for (j = 0; j < cnt; j++) Qt[nb[j]] += out * wt[j];
+  }
+  HY.gw = { Qt: Qt, Qo: Qo, H: Hs, P: P, ex: ex, cls: msg.cls || null };
+  W = null;
   return { depth: dep, sat: sat, nDrain: nDrain, nSat: nSat };
+}
+
+// --- Suivi de particules dans la nappe modélisée (marche aléatoire stratifiée) ---------------------------
+// Dupuit : la vitesse est uniforme sur l'épaisseur saturée, donc la position verticale d'une particule se
+// repère par la fraction ψ du flux qui passe sous elle. L'eau infiltrée dans une maille s'ajoute au sommet de
+// la nappe (ψ tiré au hasard dans la tranche de la recharge) ; le débordement retire le sommet de la colonne
+// (l'eau infiltrée le plus près ressort la première) ; aux cours d'eau et à la mer, toute la colonne sort.
+// Latéralement, la particule choisit une maille aval au hasard, en proportion des parts d'écoulement.
+// Temps de séjour dans une maille traversée : volume d'eau mobile / débit qui la traverse (ne · h · surface / Q),
+// ce qui conserve le temps de renouvellement global (stock / flux) quels que soient les détours de la marche ;
+// une demi-maille pour la maille de départ, de sortie par débordement ou d'infiltration.
+// Vers l'amont, le même modèle est parcouru à l'envers (origine de l'eau qui passe ou ressort en un point).
+function rng(seed) { var s = (seed >>> 0) || 0x9e3779b9; return function () { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
+function track(msg) {
+  if (!HY || HY.id !== msg.runId || !HY.gw) throw new Error('stale');
+  var g = HY.gw, w = HY.w, h = HY.h, N = HY.N, res = HY.res, Qt = g.Qt, Qo = g.Qo, H = g.H, P = g.P, ex = g.ex, cls = g.cls;
+  var neT = msg.ne || [0.02], n = msg.n || 2000, i0 = msg.i, fwd = msg.dir !== 'bwd', rnd = rng(i0 * 2654435761 + (fwd ? 1 : 7));
+  if (!(Qt[i0] > 0) && !ex[i0]) throw new Error('hors nappe');
+  var SEC = 365.25 * 86400, nb = new Int32Array(8), wt = new Float64Array(8), j, cnt;
+  var pc = HY.pc || (HY.pc = new Uint32Array(N)), oc = HY.oc || (HY.oc = new Uint32Array(N)), touched = [];
+  var area = function (c) { var r = res[(c - c % w) / w]; return r * r; };
+  var neOf = function (c) { return cls ? (neT[cls[c]] || neT[0]) : neT[0]; };
+  // temps (s) de traversée de la maille c : ne · h · surface / débit moyen (entrée + sortie) / 2
+  var tau = function (c) { var r = res[(c - c % w) / w], qm = 0.5 * ((Qt[c] - P[c] * r * r) + Qo[c]); return qm > 0 && !ex[c] ? r * r * neOf(c) * H[c] / qm : 0; };
+  var endC = new Int32Array(n), endT = new Float32Array(n), endK = new Uint8Array(n), steps = 0, LIM = 4 * N + 100, mode = 'col';
+  var mark = function (c) { if (!pc[c] && !oc[c]) touched.push(c); pc[c]++; };
+  var KEEP = Math.min(n, msg.keep || 0), paths = [];
+  for (var p = 0; p < n; p++) {
+    var c = i0, t = 0, psi, guard = 0, path = p < KEEP ? [c, 0] : null;
+    if (fwd) {
+      // naissance : eau infiltrée au point, au sommet de la nappe
+      var R0 = P[c] * area(c), tot0 = Qt[c];
+      psi = tot0 > 0 ? (tot0 - R0 + rnd() * R0) / tot0 : rnd();
+      while (true) {
+        mark(c);
+        if (ex[c]) { endK[p] = ex[c]; break; }                         // cours d'eau, mer, bord du calcul
+        var qt = Qt[c], qo = Qo[c];
+        if (psi * qt > qo) { endK[p] = 4; if (c !== i0) t += 0.5 * tau(c); break; }   // débordement : la particule ressort ici
+        psi = qo > 0 ? psi * qt / qo : 0;
+        cnt = mfdRecv(c, nb, wt); if (!cnt) { endK[p] = 3; break; }
+        var u = rnd(), s = 0, m = nb[cnt - 1];
+        for (j = 0; j < cnt; j++) { s += wt[j]; if (u < s) { m = nb[j]; break; } }
+        t += (c === i0 && guard === 0 ? 0.5 : 1) * tau(c);
+        var Rm = P[m] * area(m), qtm = Qt[m];
+        psi = qtm > 0 ? psi * (qtm - Rm) / qtm : 0;                       // juxtaposition des apports, recharge au-dessus
+        c = m; if (path) path.push(c, t / SEC);
+        if (++guard > LIM) { endK[p] = 5; break; }
+      }
+    } else {
+      // départ : eau qui ressort au point (tranche du sommet) s'il déborde, sinon toute la colonne
+      var qt0 = Qt[c], qo0 = ex[c] ? 0 : Qo[c], seep = msg.mode ? msg.mode === 'seep' : qt0 > 0 && (qt0 - qo0) > 0.02 * qt0;
+      mode = ex[c] ? 'drain' : seep ? 'seep' : 'col';
+      psi = seep ? (qo0 + rnd() * (qt0 - qo0)) / qt0 : rnd();
+      t = 0.5 * tau(c);
+      while (true) {
+        mark(c);
+        var Rc = P[c] * area(c), qt1 = Qt[c], qin = qt1 - Rc;
+        if (psi * qt1 >= qin || qin <= 0) { endK[p] = 6; t -= 0.5 * tau(c); if (t < 0) t = 0; break; }   // eau infiltrée dans cette maille
+        var psiIn = psi * qt1 / qin;
+        // maille amont tirée au hasard, en proportion du flux qu'elle envoie ici
+        var cx = c % w, cy = (c - cx) / w, dn = [], df = [], sf = 0;
+        for (var d = 0; d < 8; d++) {
+          var x = cx + MDX[d], y = cy + MDY[d]; if (x < 0 || y < 0 || x >= w || y >= h) continue;
+          var v = y * w + x; if (!(Qo[v] > 0) || !mfdGives(v, c)) continue;
+          var k2 = mfdRecv(v, nb, wt), f = 0;
+          for (j = 0; j < k2; j++) if (nb[j] === c) f = Qo[v] * wt[j];
+          if (f > 0) { dn.push(v); df.push(f); sf += f; }
+        }
+        if (!(sf > 0)) { endK[p] = 6; break; }
+        var u2 = rnd() * sf, s2 = 0, vv = dn[dn.length - 1];
+        for (j = 0; j < dn.length; j++) { s2 += df[j]; if (u2 < s2) { vv = dn[j]; break; } }
+        t += tau(vv);
+        psi = Qt[vv] > 0 ? Math.min(1, psiIn) * Qo[vv] / Qt[vv] : 0;
+        c = vv; if (path) path.push(c, t / SEC);
+        if (++guard > LIM) { endK[p] = 5; break; }
+      }
+      oc[c]++;
+    }
+    steps += guard; endC[p] = c; endT[p] = t / SEC;
+    if (path) paths.push(Float64Array.from(path));
+  }
+  // agrégation : passages (fraction des particules) et origines sur l'emprise touchée
+  var minx = w, miny = h, maxx = -1, maxy = -1, k, x2, y2;
+  for (k = 0; k < touched.length; k++) { var q = touched[k]; x2 = q % w; y2 = (q - x2) / w; if (x2 < minx) minx = x2; if (x2 > maxx) maxx = x2; if (y2 < miny) miny = y2; if (y2 > maxy) maxy = y2; }
+  var bw = maxx - minx + 1, bh = maxy - miny + 1, pass = new Uint8Array(bw * bh), orig = fwd ? null : new Float32Array(bw * bh);
+  var oList = [];
+  for (k = 0; k < touched.length; k++) {
+    var q2 = touched[k]; x2 = q2 % w; y2 = (q2 - x2) / w; var o = (y2 - miny) * bw + (x2 - minx);
+    if (pc[q2]) pass[o] = Math.max(1, Math.min(255, Math.round(255 * pc[q2] / n)));
+    if (!fwd && oc[q2]) { orig[o] = oc[q2] / n; oList.push(oc[q2], area(q2)); }
+    pc[q2] = 0; oc[q2] = 0;
+  }
+  // surfaces d'alimentation contenant 50 % et 90 % des origines (mailles les plus contributives d'abord)
+  var a50 = 0, a90 = 0;
+  if (!fwd) {
+    var idx = []; for (k = 0; k < oList.length; k += 2) idx.push(k);
+    idx.sort(function (a, b) { return oList[b] / oList[b + 1] - oList[a] / oList[a + 1]; });
+    var cum = 0; for (k = 0; k < idx.length; k++) { var e = idx[k]; cum += oList[e]; if (cum - oList[e] < 0.5 * n) a50 += oList[e + 1]; if (cum - oList[e] < 0.9 * n) a90 += oList[e + 1]; }
+  }
+  var r0 = res[(i0 - i0 % w) / w];
+  return { dir: fwd ? 'fwd' : 'bwd', mode: mode, n: n, i0: i0, endC: endC, endT: endT, endK: endK, pass: pass, orig: orig, box: [minx, miny, bw, bh],
+    a50: a50, a90: a90, steps: steps, paths: paths,
+    at: { Qt: Qt[i0], Qo: Qo[i0], R: P[i0] * r0 * r0, H: H[i0], ne: neOf(i0), ex: ex[i0] } };
 }
 
 // aires drainées (nombre de mailles), recalculées à la demande et gardées pour les clics suivants
@@ -1007,6 +1133,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function' && typ
       else if (m.cmd === 'ping') out = { ok: 1 };
       else if (m.cmd === 'flow') out = flow(m);
       else if (m.cmd === 'nappe') out = nappe(m);
+      else if (m.cmd === 'track') out = track(m);
       var tr = [];
       for (var key in out) if (out[key] && out[key].buffer instanceof ArrayBuffer) tr.push(out[key].buffer);
       self.postMessage({ id: m.id, result: out }, tr);
@@ -1015,7 +1142,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function' && typ
     }
   };
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { terrain: terrain, edt: edt, gaussSum: gaussSum, boxBlur: boxBlur, Heap: Heap, flow: flow, nappe: nappe, traceRings: traceRings, _hy: function () { return HY; } };
+if (typeof module !== 'undefined' && module.exports) module.exports = { terrain: terrain, edt: edt, gaussSum: gaussSum, boxBlur: boxBlur, Heap: Heap, flow: flow, nappe: nappe, track: track, traceRings: traceRings, _hy: function () { return HY; } };
 
 </script>
 <script src="vendor/leaflet.js"></script>
@@ -1496,7 +1623,7 @@ var Work = (function () {
   // contexte restreint), repli automatique sur le thread principal.
   var w = null, seq = 0, pend = {}, mode = null, ready = null, api = null;
   function local() {
-    if (!api) api = new Function($('worker-src').textContent + '\nreturn {terrain:terrain,dist:dist,kernel:kernel,boxBlur:boxBlur,flow:flow,nappe:nappe};')();
+    if (!api) api = new Function($('worker-src').textContent + '\nreturn {terrain:terrain,dist:dist,kernel:kernel,boxBlur:boxBlur,flow:flow,nappe:nappe,track:track};')();
     return api;
   }
   function runLocal(msg, onp) {
@@ -1510,6 +1637,7 @@ var Work = (function () {
           else if (msg.cmd === 'blur') out = { b: A.boxBlur(msg.src, msg.w, msg.h, msg.r, msg.valid) };
           else if (msg.cmd === 'flow') out = A.flow(msg);
           else if (msg.cmd === 'nappe') out = A.nappe(msg);
+          else if (msg.cmd === 'track') out = A.track(msg);
           res(out);
         } catch (e) { rej(e); }
       }, 30);
@@ -2072,28 +2200,30 @@ var SEC_AN = 31557600;
 // Classes lithologiques et valeurs par défaut (K : perméabilité horizontale efficace de la tranche
 // aquifère ; b : épaisseur perméable sous la surface ; p : recharge moyenne).
 var LITHO = [
-  { id: 'schiste', label: 'Socle schisteux (Briovérien, schistes, siltites)', K: 2e-5, b: 30, p: 180,
+  { id: 'schiste', label: 'Socle schisteux (Briovérien, schistes, siltites)', K: 2e-5, b: 30, p: 180, ne: 2,
     src: 'Calage sur le réseau hydrographique de 24 bassins de socle du Massif armoricain : K effectif 1,0·10⁻⁵ à 1,1·10⁻⁴ m/s, K/R de 1 400 à 19 700, aquifère de 30 m parallèle à la topographie (Abhervé et al., HESS 2023) ; bassin du Canut (Briovérien) : K 1,8·10⁻⁵ m/s pour R 215 mm/an ; horizon fissuré 10⁻⁶–10⁻⁴ m/s (SIGES Bretagne)' },
-  { id: 'granite', label: 'Socle granitique et gneissique (arènes)', K: 3e-5, b: 30, p: 200,
+  { id: 'granite', label: 'Socle granitique et gneissique (arènes)', K: 3e-5, b: 30, p: 200, ne: 4,
     src: 'Arènes ~10⁻⁶ m/s, porosité 7–8 %, horizon fissuré dense sur 10–15 m (SIGES Normandie, Lachassagne et al. 2015) ; K effectif de bassin 10⁻⁵–10⁻⁴ m/s sur 30 m (Abhervé et al., HESS 2023)' },
-  { id: 'gres', label: 'Grès, quartzites et schistes paléozoïques', K: 3e-5, b: 30, p: 200,
+  { id: 'gres', label: 'Grès, quartzites et schistes paléozoïques', K: 3e-5, b: 30, p: 200, ne: 2,
     src: 'Grès armoricain sans altérites, horizon fissuré seul (BRGM RP-52656) ; T 10⁻³ m²/s dans le synclinal de Siouville (SIGES Normandie) ; K effectif de bassin 10⁻⁵–10⁻⁴ m/s (Abhervé et al., HESS 2023)' },
-  { id: 'volc', label: 'Roches volcaniques', K: 3e-5, b: 30, p: 200,
+  { id: 'volc', label: 'Roches volcaniques', K: 3e-5, b: 30, p: 200, ne: 2,
     src: 'Débits élevés des volcanites (Montsurvent, > 30 m³/h) (SIGES Normandie) ; K effectif de socle 10⁻⁵–10⁻⁴ m/s (Abhervé et al., HESS 2023)' },
-  { id: 'sables', label: 'Sables et faluns tertiaires (isthme du Cotentin)', K: 1e-4, b: 40, p: 300,
+  { id: 'sables', label: 'Sables et faluns tertiaires (isthme du Cotentin)', K: 1e-4, b: 40, p: 300, ne: 15,
     src: 'T 10⁻³–10⁻¹ m²/s, 70 à 100 m de remplissage (SAGE Douve-Taute : Sainteny, Marchésieux, Saint-Sauveur, Merderet)' },
-  { id: 'calc', label: 'Calcaires, grès et marnes du Trias et du Lias', K: 1e-4, b: 30, p: 250,
+  { id: 'calc', label: 'Calcaires, grès et marnes du Trias et du Lias', K: 1e-4, b: 30, p: 250, ne: 5,
     src: 'Hettangien du Merderet ~18 m, T 10⁻³–10⁻¹ m²/s en vallée (SAGE Douve-Taute) ; K plus élevé que le socle sur les bassins calcaires (Abhervé et al., HESS 2023)' },
-  { id: 'dune', label: 'Sables dunaires et cordons littoraux', K: 5e-4, b: 15, p: 350,
+  { id: 'dune', label: 'Sables dunaires et cordons littoraux', K: 5e-4, b: 15, p: 350, ne: 25,
     src: 'Sables propres fins à moyens, 10⁻⁴–10⁻³ m/s ; nappe libre drainée vers la mer (niveau moyen ~0,5 m NGF)' },
-  { id: 'alluv', label: 'Alluvions, marais et tourbes', K: 1e-5, b: 8, p: 120,
+  { id: 'alluv', label: 'Alluvions, marais et tourbes', K: 1e-5, b: 8, p: 120, ne: 10,
     src: 'Remplissages fins de fond de vallée, nappe sub-affleurante (valeurs génériques)' },
-  { id: 'imper', label: 'Formations peu perméables (argiles, marnes)', K: 1e-7, b: 5, p: 60,
+  { id: 'imper', label: 'Formations peu perméables (argiles, marnes)', K: 1e-7, b: 5, p: 60, ne: 3,
     src: 'Unités imperméables BDLISA : nappe perchée ou sub-affleurante ; les forages qui les traversent captent souvent une nappe captive plus profonde (valeurs génériques)' }
 ];
 var LITHO_IX = {}; LITHO.forEach(function (c, k) { LITHO_IX[c.id] = k; });
 var GW = { zns: store('gwZns') === true, zh: store('gwZh') !== false, P: store('gwP') || {} };
-function gwPar(k) { var c = LITHO[k], o = GW.P[c.id] || {}; return { K: o.K != null ? o.K : c.K, b: o.b != null ? o.b : c.b, p: o.p != null ? o.p : c.p }; }
+function gwPar(k) { var c = LITHO[k], o = GW.P[c.id] || {}; return { K: o.K != null ? o.K : c.K, b: o.b != null ? o.b : c.b, p: o.p != null ? o.p : c.p, ne: o.ne != null ? o.ne : c.ne }; }
+// porosités de drainage (fraction) par lithologie, pour les temps de séjour
+function gwNe() { return LITHO.map(function (c, k) { return gwPar(k).ne / 100; }); }
 // Classement d'une entité BDLISA d'après son libellé, puis son thème et sa nature
 function lithoOf(p) {
   if (!p) return LITHO_IX.schiste;
@@ -2133,8 +2263,8 @@ function gwRasters(R) {
 async function runNappe(R) {
   if (!R || !R.runId) return;
   var G = R.G, P = gwRasters(R), z = R.z.slice();
-  var o = await Work.run({ cmd: 'nappe', runId: R.runId, z: z, K: P.K, b: P.b, p: P.p });
-  R.gwDepth = o.depth; R.gwSat = o.sat; R.gwCls = P.cls;
+  var o = await Work.run({ cmd: 'nappe', runId: R.runId, z: z, K: P.K, b: P.b, p: P.p, cls: P.cls.slice() });
+  R.gwDepth = o.depth; R.gwSat = o.sat; R.gwCls = P.cls; R.gwVer = (R.gwVer || 0) + 1;
   // nombre de versant de Litwin, Hi = K·S²/p, sur la pente moyenne à l'échelle du versant (≈ 250 m)
   var r = Math.max(1, Math.round(250 / G.ground)), sl = new Float32Array(G.N);
   for (var i = 0; i < G.N; i++) sl[i] = R.slope[i] === R.slope[i] ? R.slope[i] : 0;
@@ -2232,10 +2362,10 @@ function piezoStats(list) {
 
 /* ---------- Interface ---------- */
 function gwTableHtml() {
-  return '<table class="gwt"><thead><tr><th>Lithologie</th><th>K (m/s)</th><th>b (m)</th><th>Recharge (mm/an)</th></tr></thead><tbody>' + LITHO.map(function (c, k) {
+  return '<table class="gwt"><thead><tr><th>Lithologie</th><th>K (m/s)</th><th>b (m)</th><th>Recharge (mm/an)</th><th>ne (%)</th></tr></thead><tbody>' + LITHO.map(function (c, k) {
     var q = gwPar(k);
     return '<tr title="' + esc(c.src) + '"><td>' + esc(c.label) + '</td><td><input type="text" inputmode="decimal" spellcheck="false" data-gw="' + c.id + '" data-f="K" value="' + fmtSci(q.K) + '" aria-label="K ' + esc(c.label) + '"></td>' +
-      '<td><input type="number" data-gw="' + c.id + '" data-f="b" value="' + q.b + '" step="1" min="1" max="200"></td><td><input type="number" data-gw="' + c.id + '" data-f="p" value="' + q.p + '" step="10" min="0" max="800"></td></tr>';
+      '<td><input type="number" data-gw="' + c.id + '" data-f="b" value="' + q.b + '" step="1" min="1" max="200"></td><td><input type="number" data-gw="' + c.id + '" data-f="p" value="' + q.p + '" step="10" min="0" max="800"></td><td><input type="number" data-gw="' + c.id + '" data-f="ne" value="' + q.ne + '" step="0.5" min="0.1" max="45" aria-label="Porosité de drainage ' + esc(c.label) + '"></td></tr>';
   }).join('') + '</tbody></table>';
 }
 function gwStatHtml(R) {
@@ -2271,7 +2401,7 @@ function gwRecompute() {
     var R = S.R; if (!R || !R.gwDepth) return;
     try { await runNappe(R); toast('Nappe recalculée.'); } catch (e) { toast('Nappe : ' + e.message); }
     if (PIEZO.res) PIEZO.res.runId = -1;
-    gwUpdateCard(); buildCritList(); renderResult(); refreshRasterLayers();
+    gwUpdateCard(); buildCritList(); renderResult(); refreshRasterLayers(); ptRefresh();
   }, 350);
 }
 function refreshRasterLayers() {
@@ -2292,7 +2422,9 @@ function initNappe() {
     if (!(v >= 0) || (!(v > 0) && t.dataset.f !== 'p')) { toast('Valeur non reconnue'); return; }
     if (t.dataset.f === 'K' && (v < 1e-9 || v > 1e-2)) { toast('K doit être compris entre 1e-9 et 1e-2 m/s'); return; }
     if (t.dataset.f === 'K') t.value = fmtSci(v);
-    (GW.P[t.dataset.gw] = GW.P[t.dataset.gw] || {})[t.dataset.f] = v; store('gwP', GW.P); gwRecompute();
+    if (t.dataset.f === 'ne' && (v < 0.1 || v > 45)) { toast('La porosité de drainage doit être comprise entre 0,1 et 45 %'); return; }
+    (GW.P[t.dataset.gw] = GW.P[t.dataset.gw] || {})[t.dataset.f] = v; store('gwP', GW.P);
+    if (t.dataset.f === 'ne') ptRefresh(); else gwRecompute();  // la porosité ne change que les temps de séjour
   });
   $('gwReset').addEventListener('click', function () { GW.P = {}; store('gwP', GW.P); tb.innerHTML = gwTableHtml(); gwRecompute(); });
   $('gwCheck').addEventListener('click', async function () {
@@ -2646,14 +2778,15 @@ function openInspector(ll, hits) {
   $('inspBody').scrollTop = 0;
   renderInspector();
   computeFlow();
+  ptRefresh();
   if (!SRC.communes.data) loadSource('communes').then(function () { if (INS.ll === ll) renderInspector(true); }, function () {});
 }
 function closeInspector() {
   $('insp').hidden = true; $('map-wrap').classList.remove('insp-on');
   if (INS.pin) { map.removeLayer(INS.pin); INS.pin = null; }
-  INS.ll = null; FLOW.key = null; FLOW.res = null; clearFlow();
+  INS.ll = null; FLOW.key = null; FLOW.res = null; clearFlow(); ptOff();
 }
-function refreshInspector() { if (INS.ll && !$('insp').hidden) { renderInspector(true); if (flowKey() !== FLOW.key) computeFlow(); else drawFlow(); } }
+function refreshInspector() { if (INS.ll && !$('insp').hidden) { renderInspector(true); if (flowKey() !== FLOW.key) computeFlow(); else drawFlow(); ptRefresh(); } }
 
 /* ---------- Lecture des critères en un point ---------- */
 function critDesc(R, c, i) {
@@ -2769,6 +2902,7 @@ function analysisHtml(R, i, lon, lat) {
   });
   h += '</table><p class="hint">Cliquez une ligne pour afficher cette carte. Classes : ' + (S.cls === 'q' ? 'quintiles de la zone calculée' : 'seuils fixes') + '.</p></section>';
   h += '<section id="flowSec">' + flowHtml() + '</section>';
+  h += '<section id="ptSec">' + ptHtml() + '</section>';
   // 2. Pourquoi cette valeur ?
   var out = S.crit ? 'V' : S.out;
   h += '<section><h3>Pourquoi cette valeur ?</h3>';
@@ -2886,7 +3020,7 @@ function onHover(e) {
   });
 }
 function initInspector() {
-  flowInit();
+  flowInit(); ptInit(); ptBind();
   map.on('click', onMapClick);
   $('inspBody').addEventListener('change', function (e) {
     if (e.target.id === 'flowOn') { FLOW.on = e.target.checked; store('flowOn', FLOW.on); FLOW.key = null; computeFlow(); }
@@ -3080,6 +3214,263 @@ function exportFlow() {
     { type: 'Feature', properties: { objet: 'couloir d\u2019incertitude', seuil_flux: FLOW.thr }, geometry: ringsToMulti(R.G, f.corRings) }
   ];
   download('lyza-ecoulements-' + stamp() + '.geojson', new Blob([JSON.stringify({ type: 'FeatureCollection', features: feats })], { type: 'application/geo+json' }));
+}
+
+/* ========================================================================
+ * Trajet souterrain : suivi de particules dans la nappe modélisée
+ * — vers l'aval : où ressort l'eau infiltrée au point cliqué, et en combien de temps ;
+ * — vers l'amont : d'où vient l'eau qui passe (ou ressort) au point, et quel âge elle a.
+ * Le calcul (marche aléatoire stratifiée) est fait dans le worker (track).
+ * ====================================================================== */
+var PT = { dir: null, key: null, res: null, group: null, n: 2000, keep: 250, anim: null };
+var PT_KIND = { 1: 'cours d\u2019eau', 2: 'mer', 3: 'bord de la zone calculée', 4: 'résurgence', 5: 'arrêt', 6: 'origine' };
+var PT_COL = { 1: '#2563eb', 2: '#1e3a8a', 3: '#6b7280', 4: '#15803d', 5: '#6b7280' };
+function ptInit() {
+  map.createPane('ptk').style.zIndex = 615;
+  map.getPane('ptk').style.pointerEvents = 'none';
+  PT.group = L.layerGroup().addTo(map);
+}
+function ptCell(R) { return INS.ll && R ? R.G.idx(INS.ll.lng, INS.ll.lat) : -1; }
+function ptKey(R, dir) { var i = ptCell(R); return R && R.gwDepth && i >= 0 ? [R.runId, R.gwVer || 0, i, dir, gwNe().join(',')].join(':') : null; }
+function ptClear() { ptStopAnim(); if (PT.group) PT.group.clearLayers(); }
+function ptOff() { PT.dir = null; PT.key = null; PT.res = null; ptClear(); ptUpdate(); }
+// relance après un nouveau clic, un nouveau calcul de nappe ou un changement de porosité
+function ptRefresh() { var R = S.R; if (PT.dir && INS.ll && ptKey(R, PT.dir) !== PT.key) ptRun(PT.dir); else ptUpdate(); }
+function ptRun(dir) {
+  var R = S.R; if (!R || !R.gwDepth || !INS.ll) return;
+  var i = ptCell(R), key = ptKey(R, dir);
+  PT.dir = dir;
+  if (PT.key === key && PT.res) { ptDraw(); ptUpdate(); return; }
+  PT.key = key; PT.res = null; ptClear(); ptUpdate();
+  if (i < 0 || !R.valid[i] || !(R.gwDepth[i] === R.gwDepth[i])) { PT.res = { err: 'Ce point est en mer ou hors de la nappe calculée.' }; ptUpdate(); return; }
+  var t0 = performance.now();
+  Work.run({ cmd: 'track', runId: R.runId, i: i, dir: dir, n: PT.n, ne: gwNe(), keep: PT.keep }).then(function (o) {
+    if (PT.key !== key) return;
+    PT.res = ptPost(R, o); PT.res.ms = performance.now() - t0; ptDraw(); ptUpdate();
+  }, function (e) {
+    if (PT.key !== key) return;
+    PT.res = { err: /stale/.test(e.message) ? 'Relancez le calcul pour suivre les particules.' : /hors nappe/.test(e.message) ? 'Pas de nappe modélisée en ce point.' : 'Suivi impossible (' + e.message + ').' };
+    ptUpdate();
+  });
+}
+function qtl(a, q) { return a.length ? a[Math.min(a.length - 1, Math.floor(q * a.length))] : NaN; }
+function ptPost(R, o) {
+  var G = R.G, w = G.w, n = o.n, out = { o: o, dir: o.dir }, p, c;
+  var l0 = G.lonlat(o.i0);
+  out.ll0 = [l0[1], l0[0]];
+  var by = {}, cells = new Map();
+  for (p = 0; p < n; p++) {
+    var k = o.endK[p]; by[k] = (by[k] || 0) + 1;
+    c = o.endC[p]; var e = cells.get(c); if (!e) { e = { c: c, k: k, n: 0, t: [] }; cells.set(c, e); }
+    e.n++; e.t.push(o.endT[p]);
+  }
+  out.by = by;
+  var list = [];
+  cells.forEach(function (e) {
+    e.t.sort(function (a, b) { return a - b; }); e.t50 = qtl(e.t, 0.5);
+    var ll = G.lonlat(e.c); e.ll = [ll[1], ll[0]]; e.d = haversine(l0[1], l0[0], ll[1], ll[0]); e.share = e.n / n;
+    list.push(e);
+  });
+  list.sort(function (a, b) { return b.n - a.n; });
+  out.cells = list;
+  var T = Array.prototype.slice.call(o.endT).sort(function (a, b) { return a - b; });
+  out.t10 = qtl(T, 0.1); out.t50 = qtl(T, 0.5); out.t90 = qtl(T, 0.9);
+  var D = []; list.forEach(function (e) { for (var q = 0; q < e.n; q++) D.push(e.d); }); D.sort(function (a, b) { return a - b; });
+  out.d50 = qtl(D, 0.5);
+  // traversée de la zone non saturée (indicative) : écoulement piston, profondeur × teneur en eau mobile / recharge
+  var g = gwAt(R, o.i0); out.g = g;
+  out.vad = g && g.depth > 0 && g.p > 0 ? [g.depth * 0.1 / (g.p / 1000), g.depth * 0.2 / (g.p / 1000)] : null;
+  if (o.dir === 'fwd') {
+    var seep = list.filter(function (e) { return e.k === 4; });
+    out.first = seep.filter(function (e) { return e.share >= 0.01; }).sort(function (a, b) { return a.d - b.d; })[0] || null;
+    var nS = 0, nZh = 0; seep.forEach(function (e) { nS += e.n; if (R.zhp && R.zhp[e.c] > 0) nZh += e.n; });
+    out.zhShare = nS ? nZh / nS : NaN;
+    out.here = list.find(function (e) { return e.c === o.i0 && e.k === 4; }) || null;
+    var rv = {};
+    list.forEach(function (e) {
+      if (e.k !== 1) return;
+      var id = R.riverId ? R.riverId[e.c] - 1 : -1, pr = id >= 0 && R.rivFeats ? R.rivFeats[id].properties : null;
+      var nm = pr ? (pr.toponyme || pr.nom || pr.cpx_toponyme_de_cours_d_eau || '') : '';
+      nm = nm || 'cours d\u2019eau sans nom'; rv[nm] = (rv[nm] || 0) + e.n;
+    });
+    out.rivers = Object.keys(rv).map(function (k2) { return { nom: k2, share: rv[k2] / n }; }).filter(function (q) { return q.share >= 0.005; }).sort(function (a, b) { return b.share - a.share; });
+  } else {
+    // zone d'alimentation : lithologies d'origine, part infiltrée près du point, pressions situées dans la zone
+    var lit = {}, near = 0;
+    list.forEach(function (e) { var lb = LITHO[R.gwCls[e.c]].label; lit[lb] = (lit[lb] || 0) + e.n; if (e.d <= 100) near += e.n; });
+    out.lith = Object.keys(lit).map(function (k2) { return { label: k2, share: lit[k2] / n }; }).sort(function (a, b) { return b.share - a.share; });
+    out.near = near / n;
+    var bx = o.box, orig = o.orig, inZone = function (f) { var ll = f.geometry.coordinates, i = G.idx(ll[0], ll[1]); if (i < 0) return 0; var x = i % w, y = (i - x) / w; x -= bx[0]; y -= bx[1]; return x >= 0 && y >= 0 && x < bx[2] && y < bx[3] ? orig[y * bx[2] + x] : 0; };
+    out.icpe = (R.icpe || []).filter(function (f) { return inZone(f) > 0 && icpeWeight(f.properties, 'ESO') > 0; });
+    out.step = (R.step || []).filter(function (f) { return inZone(f) > 0 && stepWeight(f.properties) > 0; });
+  }
+  // trajets gardés pour l'animation : positions des centres de mailles et temps cumulés
+  out.paths = o.paths.map(function (pa, q) {
+    var m = pa.length / 2, la = new Float64Array(m), lo = new Float64Array(m), t = new Float64Array(m);
+    for (var j = 0; j < m; j++) { var ll = G.lonlat(pa[2 * j]); la[j] = ll[1]; lo[j] = ll[0]; t[j] = pa[2 * j + 1]; }
+    return { la: la, lo: lo, t: t, k: o.endK[q], T: t[m - 1] };
+  });
+  return out;
+}
+
+/* ---------- Carte ---------- */
+function ptRaster(R, o, alphaOf, rgb) {
+  var b = o.box, cv = document.createElement('canvas'); cv.width = b[2]; cv.height = b[3];
+  var cx = cv.getContext('2d'), im = cx.createImageData(b[2], b[3]), d = im.data;
+  for (var k = 0; k < b[2] * b[3]; k++) { var a = alphaOf(k); if (a > 0) { d[4 * k] = rgb[0]; d[4 * k + 1] = rgb[1]; d[4 * k + 2] = rgb[2]; d[4 * k + 3] = Math.round(255 * Math.min(1, a)); } }
+  cx.putImageData(im, 0, 0);
+  var G = R.G, nw = pxLL(G, b[0], b[1]), se = pxLL(G, b[0] + b[2], b[1] + b[3]);
+  return L.imageOverlay(cv.toDataURL('image/png'), [[se[0], nw[1]], [nw[0], se[1]]], { pane: 'ptk', interactive: false, className: 'px' });
+}
+function tCol(t) { return t < 1 ? '#fde68a' : t < 10 ? '#f59e0b' : t < 50 ? '#b45309' : '#431407'; }
+function ptDraw() {
+  ptClear(); var r = PT.res, R = S.R; if (!r || r.err || !R) return;
+  var o = r.o;
+  if (r.dir === 'fwd') {
+    ptRaster(R, o, function (k) { var v = o.pass[k]; return v ? 0.18 + 0.6 * Math.sqrt(v / 255) : 0; }, [14, 116, 144]).addTo(PT.group);
+    r.cells.filter(function (e) { return e.share >= 0.005 && e.k !== 6; }).slice(0, 80).forEach(function (e) {
+      L.circleMarker(e.ll, { pane: 'ptk', interactive: false, radius: 3 + 11 * Math.sqrt(e.share), color: PT_COL[e.k] || '#111', weight: 2, fillColor: tCol(e.t50), fillOpacity: 0.95 }).addTo(PT.group);
+    });
+  } else {
+    var mx = 0, og = o.orig; for (var k = 0; k < og.length; k++) if (og[k] > mx) mx = og[k];
+    ptRaster(R, o, function (k2) { var v = o.pass[k2]; return v ? 0.08 + 0.25 * Math.sqrt(v / 255) : 0; }, [14, 116, 144]).addTo(PT.group);
+    ptRaster(R, o, function (k2) { var v = og[k2]; return v > 0 ? 0.3 + 0.65 * Math.sqrt(v / mx) : 0; }, [234, 88, 12]).addTo(PT.group);
+  }
+  L.circleMarker(r.ll0, { pane: 'ptk', interactive: false, radius: 6, color: '#0f172a', weight: 2.5, fillColor: '#fff', fillOpacity: 1 }).addTo(PT.group);
+}
+
+/* ---------- Animation (canvas au-dessus de la carte, échelle de temps logarithmique) ---------- */
+function ptStopAnim() {
+  var a = PT.anim; if (!a) return;
+  cancelAnimationFrame(a.raf); if (a.cv && a.cv.parentNode) a.cv.parentNode.removeChild(a.cv);
+  map.off('movestart zoomstart', a.wipe); map.off('resize', a.size); PT.anim = null;
+  var b = $('ptAnim'); if (b) b.textContent = 'Animer les particules';
+}
+function ptAnimate() {
+  if (PT.anim) { ptStopAnim(); return; }
+  var r = PT.res; if (!r || r.err || !r.paths.length) return;
+  var box = map.getContainer(), cv = document.createElement('canvas');
+  cv.className = 'pt-anim'; box.appendChild(cv);
+  var dpr = window.devicePixelRatio || 1, ctx = cv.getContext('2d');
+  var size = function () { cv.width = box.clientWidth * dpr; cv.height = box.clientHeight * dpr; cv.style.width = box.clientWidth + 'px'; cv.style.height = box.clientHeight + 'px'; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); };
+  size();
+  var Ts = r.paths.map(function (p) { return p.T; }).filter(function (t) { return t > 0; }).sort(function (a, b) { return a - b; });
+  var tmax = Math.max(0.05, qtl(Ts, 0.95) || 1), tmin = Math.max(tmax / 3000, Math.min(0.01, Ts[0] || 0.01)), DUR = 12000, HOLD = 1500;
+  var bwd = r.dir === 'bwd', start = performance.now(), lab = $('ptClock');
+  var a = { cv: cv, raf: 0, wipe: function () { ctx.clearRect(0, 0, cv.width, cv.height); } };
+  a.size = size;
+  map.on('movestart zoomstart', a.wipe); map.on('resize', size);
+  PT.anim = a;
+  var b = $('ptAnim'); if (b) b.textContent = 'Arrêter l\u2019animation';
+  // position d'une particule quand le temps cumulé du trajet vaut s
+  var at = function (p, s) {
+    var t = p.t, lo = 0, hi = t.length - 1;
+    if (s <= t[0]) return [p.la[0], p.lo[0]];
+    if (s >= t[hi]) return [p.la[hi], p.lo[hi]];
+    while (hi - lo > 1) { var m = (lo + hi) >> 1; if (t[m] <= s) lo = m; else hi = m; }
+    var f = t[hi] > t[lo] ? (s - t[lo]) / (t[hi] - t[lo]) : 1;
+    return [p.la[lo] + f * (p.la[hi] - p.la[lo]), p.lo[lo] + f * (p.lo[hi] - p.lo[lo])];
+  };
+  function frame(now) {
+    var el = (now - start) % (DUR + HOLD), u = Math.min(1, el / DUR), T = u <= 0 ? 0 : tmin * Math.pow(tmax / tmin, u);
+    if (el < 30) a.wipe();
+    ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.globalCompositeOperation = 'source-over';
+    for (var q = 0; q < r.paths.length; q++) {
+      var p = r.paths[q], s, done;
+      if (bwd) { s = p.T - T; done = s <= 0; if (s < 0) s = 0; } else { s = T; done = T >= p.T; }
+      var ll = at(p, s), pt = map.latLngToContainerPoint(ll);
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, done ? 2.2 : 2.6, 0, 6.2832);
+      ctx.fillStyle = done ? (bwd ? '#0f172a' : PT_COL[p.k] || '#111') : (bwd ? '#ea580c' : '#0891b2');
+      ctx.fill();
+    }
+    if (lab) lab.textContent = 't ≈ ' + fmtYears(T);
+    a.raf = requestAnimationFrame(frame);
+  }
+  a.raf = requestAnimationFrame(frame);
+}
+function fmtMax(t) { return t < 1 / 365.25 ? '1 jour' : fmtYears(t); }
+function fmtYears(t) {
+  if (!(t === t)) return '—';
+  if (t <= 0) return 'aussitôt';
+  if (t < 1 / 365.25) return 'moins d\u2019un jour';
+  if (t < 1 / 12) return fmtInt(t * 365.25) + ' j';
+  if (t < 1) return fmtInt(t * 12) + ' mois';
+  return fmtNum(t, t < 10 ? 1 : 0) + ' an' + (t >= 2 ? 's' : '');
+}
+
+/* ---------- Panneau de l'inspecteur ---------- */
+function ptHtml() {
+  var R = S.R, h = '<h3>Trajet souterrain <small>suivi de particules</small></h3>';
+  if (!R || !R.gwDepth) return h + '<p class="hint">Lancez le calcul : le suivi utilise la nappe modélisée.</p>';
+  h += '<div class="row" style="gap:6px;flex-wrap:wrap">' +
+    '<button class="chip" data-pt="fwd" aria-pressed="' + (PT.dir === 'fwd') + '">Où ressort l\u2019eau infiltrée ici ?</button>' +
+    '<button class="chip" data-pt="bwd" aria-pressed="' + (PT.dir === 'bwd') + '">D\u2019où vient l\u2019eau ici ?</button>' +
+    (PT.dir ? '<button class="chip" data-pt="off">Effacer</button>' : '') + '</div>';
+  if (!PT.dir) return h + '<p class="hint">' + fmtInt(PT.n) + ' particules d\u2019eau sont lâchées dans la nappe modélisée : vers l\u2019aval pour voir où et quand l\u2019eau infiltrée ici ressort (sources, suintements, zones humides, cours d\u2019eau), ou vers l\u2019amont pour délimiter la zone qui alimente ce point et l\u2019âge de son eau.</p>';
+  var r = PT.res;
+  if (!r) return h + '<p class="hint">Suivi de ' + fmtInt(PT.n) + ' particules…</p>';
+  if (r.err) return h + '<p class="hint">' + esc(r.err) + '</p>';
+  var o = r.o, pc = function (k) { return fmtNum(100 * (r.by[k] || 0) / o.n, 0) + ' %'; }, t = [];
+  if (r.dir === 'fwd') {
+    h += '<div class="flg"><span><i class="lg-pass"></i>passage des particules</span><span><i class="lg-dot" style="border-color:' + PT_COL[4] + '"></i>résurgence</span><span><i class="lg-dot" style="border-color:' + PT_COL[1] + '"></i>cours d\u2019eau</span><span>remplissage : temps</span><span><i class="lg-t" style="background:#fde68a"></i>&lt; 1 an <i class="lg-t" style="background:#f59e0b"></i>1–10 <i class="lg-t" style="background:#b45309"></i>10–50 <i class="lg-t" style="background:#431407"></i>&gt; 50</span></div>';
+    if (o.at.ex) t.push('Le point est ' + (o.at.ex === 1 ? 'sur un cours d\u2019eau' : o.at.ex === 2 ? 'sur le littoral' : 'au bord de la zone calculée') + ' : l\u2019eau infiltrée ici rejoint directement ' + (o.at.ex === 2 ? 'la mer' : 'l\u2019exutoire') + '.');
+    else {
+      t.push('Sur ' + fmtInt(o.n) + ' particules d\u2019eau infiltrée ici, <b>' + pc(4) + '</b> ressortent en surface avant d\u2019atteindre un cours d\u2019eau (sources, suintements, zones humides), <b>' + pc(1) + '</b> rejoignent un cours d\u2019eau par la nappe' + (r.by[2] ? ', ' + pc(2) + ' la mer' : '') + (r.by[3] ? ', ' + pc(3) + ' sortent de la zone calculée' : '') + '.');
+      if (r.here) t.push('La nappe affleure au point : ' + fmtNum(100 * r.here.share, 0) + ' % de l\u2019eau infiltrée y ressort aussitôt.');
+    }
+    h += '<p class="why">' + t.join(' ') + '</p><table class="cr">';
+    h += '<tr><td><b>Temps de séjour dans la nappe</b><br><small>10 % des particules en moins de ' + fmtMax(r.t10) + ', 90 % en moins de ' + fmtMax(r.t90) + '</small></td><td><b>' + fmtYears(r.t50) + '</b><br><small>médiane</small></td></tr>';
+    if (r.vad) h += '<tr><td>Traversée de la zone non saturée<br><small>indicatif : ' + fmtNum(r.g.depth, 1) + ' m à ' + fmtNum(r.g.p, 0) + ' mm/an, teneur en eau mobile de 10 à 20 %</small></td><td>' + fmtYears(r.vad[0]) + ' à ' + fmtYears(r.vad[1]) + '</td></tr>';
+    h += '<tr><td>Distance à la sortie<br><small>médiane, à vol d\u2019oiseau</small></td><td>' + fmtDist(r.d50) + '</td></tr>';
+    if (r.first) h += '<tr><td>Première résurgence<br><small>la plus proche recevant au moins 1 % des particules</small></td><td>' + fmtDist(r.first.d) + '<br><small>' + fmtNum(100 * r.first.share, 0) + ' % · ' + fmtYears(r.first.t50) + '</small></td></tr>';
+    if (r.zhShare === r.zhShare && R.zhp) h += '<tr><td>Résurgences en zone humide probable<br><small>OFB, part des particules qui ressortent</small></td><td>' + fmtNum(100 * r.zhShare, 0) + ' %</td></tr>';
+    if (r.rivers.length) h += '<tr><td>Cours d\u2019eau atteints par la nappe</td><td><small>' + r.rivers.slice(0, 3).map(function (q) { return esc(q.nom) + ' (' + fmtNum(100 * q.share, 0) + ' %)'; }).join('<br>') + '</small></td></tr>';
+    h += '</table>';
+  } else {
+    h += '<div class="flg"><span><i class="lg-orig"></i>zone d\u2019infiltration (plus foncé = plus contributif)</span><span><i class="lg-pass"></i>passage</span></div>';
+    var what = r.o.mode === 'seep' ? 'l\u2019eau qui ressort ici (la nappe déborde en ce point)' : r.o.mode === 'drain' ? 'l\u2019eau de nappe qui rejoint ce cours d\u2019eau ici' : 'l\u2019eau qui circule dans la nappe sous ce point';
+    h += '<p class="why">Origine de ' + what + ', reconstituée avec ' + fmtInt(o.n) + ' particules remontées jusqu\u2019à leur point d\u2019infiltration.</p><table class="cr">';
+    h += '<tr><td><b>Zone d\u2019alimentation</b><br><small>surface d\u2019où vient la moitié de l\u2019eau · 90 % de l\u2019eau</small></td><td><b>' + fmtArea(o.a50) + '</b><br><small>' + fmtArea(o.a90) + '</small></td></tr>';
+    h += '<tr><td><b>Âge de l\u2019eau dans la nappe</b><br><small>10 % ont moins de ' + fmtMax(r.t10) + ', 90 % moins de ' + fmtMax(r.t90) + '</small></td><td><b>' + fmtYears(r.t50) + '</b><br><small>médiane</small></td></tr>';
+    h += '<tr><td>Infiltrée à moins de 100 m</td><td>' + fmtNum(100 * r.near, 0) + ' %</td></tr>';
+    if (r.lith.length) h += '<tr><td>Lithologie des zones d\u2019infiltration</td><td><small>' + r.lith.slice(0, 3).map(function (q) { return esc(q.label.replace(/ \(.*\)$/, '')) + ' ' + fmtNum(100 * q.share, 0) + ' %'; }).join('<br>') + '</small></td></tr>';
+    h += '<tr><td>Pressions dans la zone d\u2019alimentation</td><td>' + fmtInt(r.icpe.length) + ' ICPE · ' + fmtInt(r.step.length) + ' STEU</td></tr></table>';
+    var tp = r.icpe.map(function (f) { return 'ICPE ' + (f.properties.nom || '?'); }).concat(r.step.map(function (f) { return 'STEU ' + (f.properties.NomOuvrageDepollution || '?'); })).slice(0, 4);
+    if (tp.length) h += '<p class="hint" style="margin-top:4px">' + tp.map(esc).join(' · ') + '</p>';
+    h += '<p class="hint">Pour un captage, le pompage creuse la nappe et élargit sa zone d\u2019appel : ce n\u2019est pas représenté ici.</p>';
+  }
+  var hi = R.gwHi ? R.gwHi[o.i0] : NaN;
+  if (hi === hi && hi < 0.3) h += '<p class="note warn">Nappe peu guidée par le relief ici (Hi = ' + fmtNum(hi, 2) + ') : les lignes d\u2019écoulement souterraines peuvent s\u2019écarter de celles de surface.</p>';
+  if (r.by[3] || r.by[5]) h += '<p class="note warn">' + fmtNum(100 * ((r.by[3] || 0) + (r.by[5] || 0)) / o.n, 0) + ' % des particules quittent la zone calculée : calculez une emprise plus large pour suivre tout le trajet.</p>';
+  h += '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center"><button class="chip" id="ptZoom">Zoomer sur les particules</button><button class="chip" id="ptAnim">' + (PT.anim ? 'Arrêter l\u2019animation' : 'Animer les particules') + '</button><span class="hint" id="ptClock" style="margin:0"></span><button class="chip" id="ptExp">Exporter (GeoJSON)</button></div>';
+  h += '<p class="hint">Marche aléatoire de ' + fmtInt(o.n) + ' particules dans la nappe modélisée (Dupuit, régime permanent) : chaque particule suit les lignes d\u2019écoulement et choisit au hasard sa maille aval en proportion du flux. Sa position dans l\u2019épaisseur de la nappe est suivie : l\u2019eau infiltrée s\u2019ajoute au sommet, et là où la nappe déborde, c\u2019est le sommet de la colonne (l\u2019eau infiltrée le plus près) qui ressort ; l\u2019eau venue de plus loin, plus profonde, rejoint les cours d\u2019eau. Temps : vitesse de pore = flux / (porosité de drainage × épaisseur saturée), porosité ' + fmtNum(100 * o.at.ne, 1) + ' % au point (onglet Analyse, carte « Nappe modélisée »). Dans le socle, l\u2019eau échange avec la matrice peu perméable : l\u2019âge mesuré par des traceurs (CFC, tritium) est en général plus élevé que ce temps. Calcul en ' + fmtInt(r.ms) + ' ms.</p>';
+  return h;
+}
+function ptUpdate() { var el = $('ptSec'); if (el) el.innerHTML = ptHtml(); }
+function ptZoom() {
+  var r = PT.res, R = S.R; if (!r || r.err || !R) return;
+  var b = r.o.box, bo = L.latLngBounds([pxLL(R.G, b[0], b[1]), pxLL(R.G, b[0] + b[2], b[1] + b[3])]).pad(0.3), ins = $('insp'), wide = !ins.hidden && window.innerWidth > 760;
+  map.fitBounds(bo, { maxZoom: 17, paddingTopLeft: [20, 20], paddingBottomRight: [wide ? ins.offsetWidth + 30 : 20, 20] });
+}
+function ptExport() {
+  var r = PT.res, R = S.R; if (!r || r.err || !R) return;
+  var pt = function (ll, props) { return { type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: [+ll[1].toFixed(6), +ll[0].toFixed(6)] } }; };
+  var feats = [pt(r.ll0, { objet: 'point de départ', sens: r.dir === 'fwd' ? 'aval' : 'amont', particules: r.o.n, temps_median_ans: +r.t50.toFixed(2), maille_m: R.res })];
+  r.cells.forEach(function (e) {
+    if (r.dir === 'fwd') feats.push(pt(e.ll, { objet: PT_KIND[e.k] || 'sortie', part: +e.share.toFixed(4), temps_median_ans: +e.t50.toFixed(2), distance_m: Math.round(e.d) }));
+    else feats.push(pt(e.ll, { objet: 'origine (maille d\u2019infiltration)', part: +e.share.toFixed(4), age_median_ans: +e.t50.toFixed(2), distance_m: Math.round(e.d), surface_maille_m2: Math.round(R.G.area(e.c)) }));
+  });
+  download('lyza-particules-' + (r.dir === 'fwd' ? 'aval' : 'amont') + '-' + stamp() + '.geojson', new Blob([JSON.stringify({ type: 'FeatureCollection', features: feats })], { type: 'application/geo+json' }));
+}
+function ptBind() {
+  $('inspBody').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-pt]');
+    if (b) { if (b.dataset.pt === 'off') ptOff(); else ptRun(b.dataset.pt); return; }
+    if (e.target.id === 'ptAnim') { ptAnimate(); return; }
+    if (e.target.id === 'ptZoom') { ptZoom(); return; }
+    if (e.target.id === 'ptExp') ptExport();
+  });
 }
 
 /* ========================================================================
@@ -3637,6 +4028,7 @@ function buildMethod() {
     '<div class="card"><h2>Relief : LiDAR HD</h2><p>Le relief vient par défaut du <b>MNT LiDAR HD</b> de l\u2019IGN (pas de 0,5 m, au moins 10 impulsions au m²), lu sur la Géoplateforme et complété par le RGE ALTI® dans les zones confidentielles (ZICAD) où le LiDAR n\u2019est pas diffusé. Le trait de côte reste celui du RGE ALTI, car le LiDAR décrit aussi l\u2019estran. Comparé au RGE ALTI (en grande partie photogrammétrique au pas de 5 m dans la Manche), le LiDAR est nettement moins bruité et restitue les fossés, talus et chemins creux qui orientent le ruissellement dans le bocage et les marais. Le gain est modeste à 50–100 m (pentes et hauteurs au-dessus du drain un peu plus justes) et devient décisif aux mailles « site » de 10 et 5 m.</p>' +
     '<p>Aux mailles de 10 et 5 m, le réseau hydrographique vient de la <b>BD TOPO</b> (tronçons, buses comprises) au lieu de la BD CARTO, et il est « gravé » de 2 m dans le relief (dès 25 m) pour que l\u2019eau passe sous les remblais routiers comme dans la réalité. Les sols (1/250 000), l\u2019hydrogéologie et l\u2019occupation du sol (1/100 000) gardent leur échelle d\u2019origine : la maille fine affine surtout le relief et les écoulements.</p></div>' +
     '<div class="card"><h2>Nappe modélisée (Dupuit simplifié)</h2><p>La profondeur de la nappe libre est calculée en régime permanent, dans l\u2019esprit du composant GroundwaterDupuitPercolator de Landlab (Litwin et al., 2020) : l\u2019aquifère est une tranche perméable d\u2019épaisseur <i>b</i> sous la surface, de perméabilité <i>K</i>, alimentée par une recharge <i>p</i> constante. Le flux de recharge est cumulé vers l\u2019aval en écoulement multidirectionnel ; puis, depuis les cours d\u2019eau (nappe au niveau du lit) et le littoral (nappe au niveau moyen de la mer, 0,5 m NGF) vers l\u2019amont, l\u2019épaisseur saturée est celle qui permet de transmettre ce flux selon la loi de Darcy avec l\u2019hypothèse de Dupuit (écoulement horizontal), résolue de façon implicite. Quand la nappe atteint la surface, la part du flux que l\u2019aquifère ne peut transmettre ressort : ce sont les zones saturées. Le nombre de versant <i>Hi = K·S²/p</i> (Litwin et al., 2022) indique si la nappe suit le relief (Hi > 1) ou s\u2019en affranchit (Hi < 0,3) : dans ce second cas, les lignes de partage souterraines peuvent différer des lignes de partage de surface.</p><p>Les paramètres dépendent de la lithologie affleurante, lue dans les entités hydrogéologiques BDLISA (libellé, thème, nature) et corrigée par la nature des altérites cartographiées sur le socle (sableuses : K × 2 ; argileuses : K × 0,6). En régime permanent, la solution ne dépend que du rapport <i>K/p</i> et de <i>b</i>. Pour le socle, les valeurs par défaut (K 2 à 3·10<sup>−5</sup> m/s, b = 30 m, recharge 180 à 200 mm/an, soit K/p ≈ 3 500 à 4 700) reprennent le calage de 24 bassins du Massif armoricain sur l\u2019extension du réseau hydrographique (Abhervé et al., 2023 : K de 1,0·10<sup>−5</sup> à 1,1·10<sup>−4</sup> m/s, K/R de 1 400 à 19 700, aquifère de 30 m parallèle au relief, MNT de 75 m). Elles s\u2019appuient aussi sur la bibliographie régionale : modèle d\u2019altération des aquifères de socle (horizon fissuré de porosité 1–5 % et de perméabilité 10<sup>−6</sup> à 10<sup>−4</sup> m/s ; altérites peu perméables), synthèses BRGM sur le Massif armoricain (aquifère de 25 à 35 m en moyenne), transmissivités des bassins de l\u2019isthme du Cotentin (10<sup>−3</sup> à 10<sup>−1</sup> m²/s), bilan hydrique de Coutances (excédent d\u2019environ 335 mm d\u2019octobre à mars). Elles se modifient dans l\u2019onglet Analyse.</p><p>Contrôle : le bouton « Contrôler avec les piézomètres » compare la profondeur modélisée à la profondeur médiane mesurée sur les piézomètres Hub\u2019Eau de la zone, et l\u2019étape de calcul indique la part des zones humides probables (OFB) où la nappe modélisée est à moins de 1 m. Sur toute la Manche à 75 m, la nappe modélisée est à moins de 1 m sur 48 % des zones humides probables contre 3 % ailleurs (hauteur au-dessus du drain : 32 % contre 1 %) : elle sert donc par défaut à renforcer les zones saturées des eaux superficielles. Sur les 57 piézomètres, la hauteur au-dessus du drain reste mieux corrélée aux profondeurs mesurées (ρ 0,62 contre 0,43) : 36 d\u2019entre eux mesurent une nappe sous le niveau du cours d\u2019eau le plus proche (dunes, marais, forages captifs, carrières), ce qu\u2019aucun modèle de nappe libre drainée par le réseau ne reproduit ; sur les 21 autres, le modèle corrige la surestimation de la hauteur au-dessus du drain sur les interfluves (biais moyen +0,7 m contre +6,8 m). La zone non saturée reste donc estimée par défaut par la hauteur au-dessus du drain, la nappe modélisée étant proposée en option. Limites : régime permanent (pas de battement saisonnier), lignes d\u2019écoulement souterraines confondues avec celles de surface, épaisseur perméable uniforme par lithologie, nappes captives et drainage agricole ignorés ; résultat utile pour comparer des secteurs, pas pour fixer une cote de nappe sur un site sans mesure.</p><p class="hint">Sources : Litwin D.G. et al. (2020) JOSS 5(46) 1935 ; Litwin et al. (2022) JGR Earth Surface 127 ; Litwin & Harman (2024) ; Abhervé R. et al. (2023) HESS 27, 3221–3239 ; SIGES Bretagne et Normandie (BRGM) ; Mougin et al. (2003) BRGM/RP-52656-FR ; Lachassagne et al. (2015) ; SAGE Douve-Taute (2014).</p></div>' +
+    '<div class="card"><h2>Trajet souterrain (suivi de particules)</h2><p>Depuis l\u2019inspecteur, des particules d\u2019eau sont lâchées dans la nappe modélisée, vers l\u2019aval (où et quand ressort l\u2019eau infiltrée en un point) ou vers l\u2019amont (zone qui alimente un point, âge de son eau). Chaque particule suit les lignes d\u2019écoulement et choisit au hasard sa maille aval en proportion du flux (marche aléatoire). Avec l\u2019hypothèse de Dupuit, la vitesse est la même sur toute l\u2019épaisseur saturée : la position d\u2019une particule dans la nappe se repère par la part du flux qui passe sous elle. L\u2019eau infiltrée s\u2019ajoute au sommet de la nappe ; là où l\u2019aquifère ne peut plus transmettre tout le flux (rupture de pente, zone saturée), c\u2019est le sommet de la colonne qui ressort, donc l\u2019eau infiltrée le plus près ; l\u2019eau venue de plus loin passe dessous et rejoint les cours d\u2019eau. C\u2019est la stratification des âges décrite sur les bassins de socle bretons (Marçais et al., 2022 ; Gauvain et al., 2021 : ruissellement sur zones saturées, circulations courtes vers les suintements, circulations longues vers la rivière). Le temps passé dans chaque maille vaut le volume d\u2019eau mobile (porosité de drainage × épaisseur saturée × surface) divisé par le débit qui la traverse, ce qui conserve le temps de renouvellement de la nappe. Contrôles : bilan de masse exact à 10<sup>−7</sup> près, temps de transit à moins de 1,5 % de la solution analytique d\u2019un versant, symétrie aval/amont vérifiée. Limites : régime permanent (temps moyens, sans battement saisonnier), lignes d\u2019écoulement souterraines calquées sur celles de surface (voir le nombre Hi), pompages non représentés, traversée de la zone non saturée seulement estimée.</p><p class="hint">Sources : Marçais J. et al. (2022) Water Resources Research ; Gauvain A. et al. (2021) Water Resources Research 57 ; Litwin D.G. et al. (2024) Water Resources Research 60.</p></div>' +
     '<div class="card"><h2>Bassin versant amont et trajet aval</h2><p>Le relief est d\u2019abord comblé : toutes les cuvettes fermées (minima locaux) sont remplies jusqu\u2019à leur point de débordement, avec une très légère pente qui conduit l\u2019eau vers la sortie (algorithme Priority-Flood + ε, Barnes et al., 2014). Un clic calcule ensuite : le <b>bassin versant amont</b> en écoulement multidirectionnel (chaque maille partage son eau entre toutes ses voisines plus basses, méthode de Freeman, et suit le lit une fois dans un cours d\u2019eau cartographié). Pour chaque maille reliée au point par un chemin descendant, l\u2019outil calcule la part de son ruissellement qui atteint le point ; les mailles sont traitées dans l\u2019ordre d\u2019un tri topologique de Kahn (une maille n\u2019est calculée qu\u2019une fois toutes ses mailles réceptrices calculées). Le bassin réunit les mailles dont au moins la moitié du ruissellement atteint le point ; la frange, celles dont au moins 1 % l\u2019atteint ; l\u2019aire contributive est la somme des surfaces pondérées par ces parts (la surface en direction unique D8 est donnée pour comparaison). Puis le <b>trajet aval le plus probable</b> (plus forte pente, D8) jusqu\u2019au cours d\u2019eau puis au littoral, et un <b>couloir d\u2019incertitude</b>. Le couloir réunit les mailles qui reçoivent au moins 1 % du flux (réglable : 5 %, 1 %, 0,1 %) quand l\u2019écoulement se répartit entre toutes les pentes descendantes (méthode de Freeman), plus une maille de part et d\u2019autre du trajet ; une fois dans un cours d\u2019eau cartographié, l\u2019écoulement suit le lit. Un point cliqué à moins de 25 m (ou d\u2019une maille) d\u2019un cours d\u2019eau cartographié est recalé sur la maille la plus drainante du voisinage, c\u2019est-à-dire le talweg réel du MNT (le tracé BD TOPO peut s\u2019en écarter de quelques mètres) ; un bouton permet de garder le point exact. Depuis un versant, un bouton trace le bassin du cours d\u2019eau au point où l\u2019écoulement le rejoint. Si le bassin touche le bord de la zone calculée, sa surface est un minimum. L\u2019inspecteur indique aussi les installations classées et stations d\u2019épuration du bassin amont, avec la part de leur ruissellement qui atteint le point, et les périmètres, aires d\u2019alimentation et baignades traversés à l\u2019aval. Le tout s\u2019exporte en GeoJSON.</p><p>Limites : drainage agricole, fossés non cartographiés et ouvrages sont ignorés au-delà de ce que montre le relief ; les eaux souterraines ne suivent pas forcément les bassins topographiques (cas du socle fracturé et des calcaires).</p></div>' +
     '<div class="card"><h2>Maille et emprise</h2><p>La Manche entière se calcule jusqu\u2019à 50 m sur ordinateur (75 m sur téléphone). Les mailles de 25, 10 et 5 m portent sur la vue actuelle : une marge (2,5 km, ou 1 km à 10 et 5 m) est calculée autour de la vue pour ne pas couper les écoulements, puis retirée. Si la vue est trop étendue pour la maille choisie, le calcul est réduit à un rectangle au centre de la vue (cadre pointillé). L\u2019estimation sous le choix de la maille indique la taille du calcul avant de le lancer.</p></div>' +
     '<div class="card"><h2>Eaux souterraines</h2><p>Méthode inspirée des cartographies de vulnérabilité intrinsèque du BRGM (guide de délimitation des aires d\u2019alimentation de captages et de leur vulnérabilité) : infiltration (IDPR), épaisseur de zone non saturée, sol, nature de l\u2019aquifère, pente.</p>' + critTbl('ESO') + '</div>' +
