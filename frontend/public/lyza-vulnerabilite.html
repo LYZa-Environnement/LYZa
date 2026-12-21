@@ -3389,6 +3389,7 @@ function ptAnimate() {
   }
   a.raf = requestAnimationFrame(frame);
 }
+function fmtMax(t) { return t < 1 / 365.25 ? '1 jour' : fmtYears(t); }
 function fmtYears(t) {
   if (!(t === t)) return '—';
   if (t <= 0) return 'aussitôt';
@@ -3419,7 +3420,7 @@ function ptHtml() {
       if (r.here) t.push('La nappe affleure au point : ' + fmtNum(100 * r.here.share, 0) + ' % de l\u2019eau infiltrée y ressort aussitôt.');
     }
     h += '<p class="why">' + t.join(' ') + '</p><table class="cr">';
-    h += '<tr><td><b>Temps de séjour dans la nappe</b><br><small>10 % des particules en moins de ' + fmtYears(r.t10) + ', 90 % en moins de ' + fmtYears(r.t90) + '</small></td><td><b>' + fmtYears(r.t50) + '</b><br><small>médiane</small></td></tr>';
+    h += '<tr><td><b>Temps de séjour dans la nappe</b><br><small>10 % des particules en moins de ' + fmtMax(r.t10) + ', 90 % en moins de ' + fmtMax(r.t90) + '</small></td><td><b>' + fmtYears(r.t50) + '</b><br><small>médiane</small></td></tr>';
     if (r.vad) h += '<tr><td>Traversée de la zone non saturée<br><small>indicatif : ' + fmtNum(r.g.depth, 1) + ' m à ' + fmtNum(r.g.p, 0) + ' mm/an, teneur en eau mobile de 10 à 20 %</small></td><td>' + fmtYears(r.vad[0]) + ' à ' + fmtYears(r.vad[1]) + '</td></tr>';
     h += '<tr><td>Distance à la sortie<br><small>médiane, à vol d\u2019oiseau</small></td><td>' + fmtDist(r.d50) + '</td></tr>';
     if (r.first) h += '<tr><td>Première résurgence<br><small>la plus proche recevant au moins 1 % des particules</small></td><td>' + fmtDist(r.first.d) + '<br><small>' + fmtNum(100 * r.first.share, 0) + ' % · ' + fmtYears(r.first.t50) + '</small></td></tr>';
@@ -3431,7 +3432,7 @@ function ptHtml() {
     var what = r.o.mode === 'seep' ? 'l\u2019eau qui ressort ici (la nappe déborde en ce point)' : r.o.mode === 'drain' ? 'l\u2019eau de nappe qui rejoint ce cours d\u2019eau ici' : 'l\u2019eau qui circule dans la nappe sous ce point';
     h += '<p class="why">Origine de ' + what + ', reconstituée avec ' + fmtInt(o.n) + ' particules remontées jusqu\u2019à leur point d\u2019infiltration.</p><table class="cr">';
     h += '<tr><td><b>Zone d\u2019alimentation</b><br><small>surface d\u2019où vient la moitié de l\u2019eau · 90 % de l\u2019eau</small></td><td><b>' + fmtArea(o.a50) + '</b><br><small>' + fmtArea(o.a90) + '</small></td></tr>';
-    h += '<tr><td><b>Âge de l\u2019eau dans la nappe</b><br><small>10 % ont moins de ' + fmtYears(r.t10) + ', 90 % moins de ' + fmtYears(r.t90) + '</small></td><td><b>' + fmtYears(r.t50) + '</b><br><small>médiane</small></td></tr>';
+    h += '<tr><td><b>Âge de l\u2019eau dans la nappe</b><br><small>10 % ont moins de ' + fmtMax(r.t10) + ', 90 % moins de ' + fmtMax(r.t90) + '</small></td><td><b>' + fmtYears(r.t50) + '</b><br><small>médiane</small></td></tr>';
     h += '<tr><td>Infiltrée à moins de 100 m</td><td>' + fmtNum(100 * r.near, 0) + ' %</td></tr>';
     if (r.lith.length) h += '<tr><td>Lithologie des zones d\u2019infiltration</td><td><small>' + r.lith.slice(0, 3).map(function (q) { return esc(q.label.replace(/ \(.*\)$/, '')) + ' ' + fmtNum(100 * q.share, 0) + ' %'; }).join('<br>') + '</small></td></tr>';
     h += '<tr><td>Pressions dans la zone d\u2019alimentation</td><td>' + fmtInt(r.icpe.length) + ' ICPE · ' + fmtInt(r.step.length) + ' STEU</td></tr></table>';
