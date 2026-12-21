@@ -665,7 +665,7 @@ principal si le navigateur refuse le worker).
   piézomètres) et zones humides OFB : renforce par défaut les zones saturées
   ESU (48 % des ZH probables à < 1 m contre 3 % ailleurs) ; la zone non
   saturée ESO reste par défaut la hauteur au-dessus du drain, mieux corrélée
-  aux piézomètres (ρ 0,62 contre 0,42), le modèle étant une option.
+  aux piézomètres (ρ 0,62 contre 0,43), le modèle étant une option.
 - **Mailles** : budget de pixels selon l'appareil (6,4 M sur ordinateur,
   2,6 M sur téléphone) ; Manche entière jusqu'à 50 m ; 25 m sur la vue
   actuelle, avec 2,5 km de marge calculée pour les écoulements et
