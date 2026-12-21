@@ -850,7 +850,7 @@ function mfdReset(U) {
 function nappe(msg) {
   if (!HY || HY.id !== msg.runId) throw new Error('stale');
   var w = HY.w, N = HY.N, rec = HY.rec, order = HY.order, no = HY.no, river = HY.river, res = HY.res;
-  var z = msg.z, K = msg.K, B = msg.b, P = msg.p, k, c, j, cnt, nb = new Int32Array(8), wt = new Float64Array(8);
+  var z = msg.z, K = msg.K, B = msg.b, P = msg.p, SEA = msg.sea != null ? msg.sea : 0.5, k, c, j, cnt, nb = new Int32Array(8), wt = new Float64Array(8);
   var Q = new Float32Array(N);
   for (k = 0; k < no; k++) { c = order[k]; var r0 = res[(c - c % w) / w]; Q[c] = P[c] * r0 * r0; }
   for (k = no - 1; k >= 0; k--) { c = order[k]; cnt = mfdRecv(c, nb, wt); for (j = 0; j < cnt; j++) Q[nb[j]] += Q[c] * wt[j]; }
@@ -859,9 +859,15 @@ function nappe(msg) {
   for (k = 0; k < no; k++) {
     c = order[k]; var zc = z[c];
     if (!(zc === zc)) { W[c] = NaN; continue; }
-    var d = rec[c];
-    if (river[c] || d < 0 || !(W[d] === W[d])) { W[c] = zc; dep[c] = 0; sat[c] = 255; nDrain++; continue; }
-    var cx = c % w, cy = (c - cx) / w, ddx = d % w - cx, ddy = (d - d % w) / w - cy, dl = res[cy] * Math.sqrt(ddx * ddx + ddy * ddy);
+    var d = rec[c], cx = c % w, cy = (c - cx) / w;
+    if (river[c] || !(d >= 0 && W[d] === W[d])) {
+      // exutoire : cours d'eau (nappe au niveau du lit), littoral (nappe au niveau moyen de la mer), bord de grille
+      var coast = false;
+      if (!river[c]) for (j = 0; j < 8 && !coast; j++) { var nx = cx + MDX[j], ny = cy + MDY[j]; if (nx >= 0 && ny >= 0 && nx < w && ny < HY.h && !(z[ny * w + nx] === z[ny * w + nx])) coast = true; }
+      W[c] = coast ? Math.min(zc, SEA) : zc; dep[c] = zc - W[c];
+      sat[c] = dep[c] <= 0 ? 255 : 0; nDrain++; continue;
+    }
+    var ddx = d % w - cx, ddy = (d - d % w) / w - cy, dl = res[cy] * Math.sqrt(ddx * ddx + ddy * ddy);
     var q = Q[c] / res[cy], Kc = K[c] > 0 ? K[c] : 1e-9, bc = B[c] > 0 ? B[c] : 1, zb = zc - bc, bq = zb - W[d];
     var hc = (-bq + Math.sqrt(bq * bq + 4 * q * dl / Kc)) / 2;
     if (hc >= bc) {
