@@ -745,15 +745,17 @@ function traceRings(isIn, x0, y0, x1, y1) {
 function flow(msg) {
   if (!HY || HY.id !== msg.runId) throw new Error('stale');
   var w = HY.w, h = HY.h, N = HY.N, rec = HY.rec, order = HY.order, no = HY.no, zf = HY.zf, river = HY.river, res = HY.res;
-  var i0 = msg.i, snapped = false, k, c, x, y;
+  var i0 = msg.i, snapped = false, snapD = 0, k, c, x, y;
   if (!(zf[i0] === zf[i0])) throw new Error('hors relief');
-  // recalage d'une maille sur un cours d'eau cartographié
-  if (!river[i0]) {
-    var bx = i0 % w, by = (i0 - bx) / w;
-    for (y = by - 1; y <= by + 1 && !snapped; y++) for (x = bx - 1; x <= bx + 1; x++) {
-      if (x < 0 || y < 0 || x >= w || y >= h) continue;
-      if (river[y * w + x]) { i0 = y * w + x; snapped = true; break; }
+  // recalage sur le cours d'eau cartographié le plus proche (au moins une maille, 25 m par défaut)
+  if (!river[i0] && msg.snapM !== 0) {
+    var bx = i0 % w, by = (i0 - bx) / w, rr = Math.max(1, Math.round((msg.snapM || 25) / res[by])), best = Infinity, bi = -1;
+    for (y = by - rr; y <= by + rr; y++) for (x = bx - rr; x <= bx + rr; x++) {
+      if (x < 0 || y < 0 || x >= w || y >= h || !river[y * w + x]) continue;
+      var dd = (x - bx) * (x - bx) + (y - by) * (y - by);
+      if (dd < best && dd <= rr * rr) { best = dd; bi = y * w + x; }
     }
+    if (bi >= 0) { i0 = bi; snapped = true; snapD = Math.sqrt(best) * res[by]; }
   }
   // 1. bassin versant amont : propagation dans l'ordre topologique (aval -> amont)
   var up = HY.up || (HY.up = new Uint8Array(N)), list = [], area = 0, trunc = false;
@@ -811,7 +813,7 @@ function flow(msg) {
   var cminx = w, cminy = h, cmaxx = 0, cmaxy = 0, corArr = new Int32Array(cor.size), q = 0;
   cor.forEach(function (v) { corArr[q++] = v; var xx = v % w, yy = (v - xx) / w; if (xx < cminx) cminx = xx; if (xx > cmaxx) cmaxx = xx; if (yy < cminy) cminy = yy; if (yy > cmaxy) cmaxy = yy; });
   var corRings = cor.size ? traceRings(function (xx, yy) { return xx >= 0 && yy >= 0 && xx < w && yy < h && cor.has(yy * w + xx); }, cminx, cminy, cmaxx, cmaxy) : [];
-  return { i0: i0, snapped: snapped, area: area, n: list.length, trunc: trunc, upRings: upRings, crop: crop, cbox: [minx, miny, bw, bh],
+  return { i0: i0, snapped: snapped, snapD: snapD, area: area, n: list.length, trunc: trunc, upRings: upRings, crop: crop, cbox: [minx, miny, bw, bh],
     path: Int32Array.from(path), len: len, end: end, firstRiver: firstRiver, corRings: corRings, cor: corArr, thr: thr };
 }
 
@@ -2456,6 +2458,8 @@ function initInspector() {
   $('inspBody').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-thr]');
     if (b) { FLOW.thr = +b.dataset.thr; store('flowThr', FLOW.thr); computeFlow(); return; }
+    var sb = e.target.closest('button[data-snap]');
+    if (sb) { FLOW.snap = sb.dataset.snap === '1'; store('flowSnap', FLOW.snap); computeFlow(); return; }
     if (e.target.id === 'flowZoom' && FLOW.res && FLOW.res.up && FLOW.res.up.length) { map.fitBounds(L.polygon(FLOW.res.up).getBounds().extend(L.polyline(FLOW.res.path).getBounds()), { padding: [30, 30] }); return; }
     if (e.target.id === 'flowExp') exportFlow();
   });
@@ -2472,7 +2476,7 @@ function initInspector() {
 /* ========================================================================
  * Écoulements : bassin versant amont et trajet aval du point cliqué
  * ====================================================================== */
-var FLOW = { on: store('flowOn') !== false, thr: +(store('flowThr') || 0.01), key: null, res: null, group: null };
+var FLOW = { on: store('flowOn') !== false, thr: +(store('flowThr') || 0.01), snap: store('flowSnap') !== false, key: null, res: null, group: null };
 function flowInit() {
   map.createPane('flow').style.zIndex = 610;
   map.getPane('flow').style.pointerEvents = 'none';
@@ -2496,7 +2500,7 @@ function ringsToMulti(G, rings) {
 }
 function flowKey() {
   var R = S.R; if (!R || !INS.ll || !R.runId) return null;
-  var i = R.G.idx(INS.ll.lng, INS.ll.lat); return i < 0 ? null : R.runId + ':' + i + ':' + FLOW.thr;
+  var i = R.G.idx(INS.ll.lng, INS.ll.lat); return i < 0 ? null : R.runId + ':' + i + ':' + FLOW.thr + ':' + FLOW.snap;
 }
 function clearFlow() { if (FLOW.group) FLOW.group.clearLayers(); }
 function computeFlow() {
@@ -2507,7 +2511,7 @@ function computeFlow() {
   FLOW.key = key; FLOW.res = null; clearFlow();
   if (!R.valid[i]) { FLOW.res = { err: 'Ce point est en mer ou hors du relief calculé.' }; updateFlowSec(); return; }
   updateFlowSec();
-  Work.run({ cmd: 'flow', i: i, runId: R.runId, thr: FLOW.thr }).then(function (f) {
+  Work.run({ cmd: 'flow', i: i, runId: R.runId, thr: FLOW.thr, snapM: FLOW.snap ? 25 : 0 }).then(function (f) {
     if (FLOW.key !== key) return;
     FLOW.res = postFlow(R, f); drawFlow(); updateFlowSec();
   }, function (e) {
@@ -2575,7 +2579,8 @@ function flowHtml() {
   if (o.err) return h + '<p class="hint">' + esc(o.err) + '</p>';
   var f = o.f, R = S.R;
   h += '<div class="flg"><span><i class="lg-up"></i>bassin amont</span><span><i class="lg-path"></i>trajet le plus probable</span><span><i class="lg-cor"></i>couloir d\u2019incertitude</span></div>';
-  if (f.snapped) h += '<p class="hint">Point recalé sur le cours d\u2019eau voisin (à une maille).</p>';
+  if (f.snapped) h += '<p class="hint">Point recalé sur le cours d\u2019eau le plus proche (à ' + fmtDist(f.snapD) + ') pour tracer son bassin. <button class="chip" data-snap="0">Utiliser le point exact</button></p>';
+  else if (!FLOW.snap) h += '<p class="hint">Bassin du point exact. <button class="chip" data-snap="1">Recaler sur un cours d\u2019eau à moins de 25 m</button></p>';
   // bassin amont
   var mean = function (q) {
     var a = R.idx[S.cmp][q], cb = f.cbox, s = 0, n = 0;
@@ -3170,7 +3175,7 @@ function buildMethod() {
     '<li><b>Parcelles cadastrales</b> (bouton « Parcelles » sur la carte ou onglet Territoires) : cliquez les parcelles à étudier (un second clic les retire), fusionnez-les en un contour, puis lisez la fiche du site : indices moyens et maximaux, facteurs, milieu, pressions à moins de 1 km et enjeux. « Calculer à 25 m sur ce secteur » relance le calcul au plus fin autour de la sélection. Les parcelles viennent de l\u2019API Carto de l\u2019IGN (cadastre).</li></ul></div>' +
     '<div class="card"><h2>Relief : LiDAR HD</h2><p>Le relief vient par défaut du <b>MNT LiDAR HD</b> de l\u2019IGN (pas de 0,5 m, au moins 10 impulsions au m²), lu sur la Géoplateforme et complété par le RGE ALTI® dans les zones confidentielles (ZICAD) où le LiDAR n\u2019est pas diffusé. Le trait de côte reste celui du RGE ALTI, car le LiDAR décrit aussi l\u2019estran. Comparé au RGE ALTI (en grande partie photogrammétrique au pas de 5 m dans la Manche), le LiDAR est nettement moins bruité et restitue les fossés, talus et chemins creux qui orientent le ruissellement dans le bocage et les marais. Le gain est modeste à 50–100 m (pentes et hauteurs au-dessus du drain un peu plus justes) et devient décisif aux mailles « site » de 10 et 5 m.</p>' +
     '<p>Aux mailles de 10 et 5 m, le réseau hydrographique vient de la <b>BD TOPO</b> (tronçons, buses comprises) au lieu de la BD CARTO, et il est « gravé » de 2 m dans le relief (dès 25 m) pour que l\u2019eau passe sous les remblais routiers comme dans la réalité. Les sols (1/250 000), l\u2019hydrogéologie et l\u2019occupation du sol (1/100 000) gardent leur échelle d\u2019origine : la maille fine affine surtout le relief et les écoulements.</p></div>' +
-    '<div class="card"><h2>Bassin versant amont et trajet aval</h2><p>Un clic calcule, sur le relief comblé et les directions d\u2019écoulement du calcul en cours : le <b>bassin versant amont</b> (toutes les mailles qui s\u2019écoulent vers le point), le <b>trajet aval le plus probable</b> (plus forte pente, D8) jusqu\u2019au cours d\u2019eau puis au littoral, et un <b>couloir d\u2019incertitude</b>. Le couloir réunit les mailles qui reçoivent au moins 1 % du flux (réglable : 5 %, 1 %, 0,1 %) quand l\u2019écoulement se répartit entre toutes les pentes descendantes (méthode de Freeman), plus une maille de part et d\u2019autre du trajet ; une fois dans un cours d\u2019eau cartographié, l\u2019écoulement suit le lit. Un point cliqué à une maille d\u2019un cours d\u2019eau est recalé dessus. Si le bassin touche le bord de la zone calculée, sa surface est un minimum. L\u2019inspecteur indique aussi les installations classées et stations d\u2019épuration du bassin amont, et les périmètres, aires d\u2019alimentation et baignades traversés à l\u2019aval. Le tout s\u2019exporte en GeoJSON.</p><p>Limites : drainage agricole, fossés non cartographiés et ouvrages sont ignorés au-delà de ce que montre le relief ; les eaux souterraines ne suivent pas forcément les bassins topographiques (cas du socle fracturé et des calcaires).</p></div>' +
+    '<div class="card"><h2>Bassin versant amont et trajet aval</h2><p>Un clic calcule, sur le relief comblé et les directions d\u2019écoulement du calcul en cours : le <b>bassin versant amont</b> (toutes les mailles qui s\u2019écoulent vers le point), le <b>trajet aval le plus probable</b> (plus forte pente, D8) jusqu\u2019au cours d\u2019eau puis au littoral, et un <b>couloir d\u2019incertitude</b>. Le couloir réunit les mailles qui reçoivent au moins 1 % du flux (réglable : 5 %, 1 %, 0,1 %) quand l\u2019écoulement se répartit entre toutes les pentes descendantes (méthode de Freeman), plus une maille de part et d\u2019autre du trajet ; une fois dans un cours d\u2019eau cartographié, l\u2019écoulement suit le lit. Un point cliqué à moins de 25 m (ou d\u2019une maille) d\u2019un cours d\u2019eau cartographié est recalé dessus pour tracer le bassin du cours d\u2019eau ; un bouton permet de garder le point exact. Si le bassin touche le bord de la zone calculée, sa surface est un minimum. L\u2019inspecteur indique aussi les installations classées et stations d\u2019épuration du bassin amont, et les périmètres, aires d\u2019alimentation et baignades traversés à l\u2019aval. Le tout s\u2019exporte en GeoJSON.</p><p>Limites : drainage agricole, fossés non cartographiés et ouvrages sont ignorés au-delà de ce que montre le relief ; les eaux souterraines ne suivent pas forcément les bassins topographiques (cas du socle fracturé et des calcaires).</p></div>' +
     '<div class="card"><h2>Maille et emprise</h2><p>La Manche entière se calcule jusqu\u2019à 50 m sur ordinateur (75 m sur téléphone). Les mailles de 25, 10 et 5 m portent sur la vue actuelle : une marge (2,5 km, ou 1 km à 10 et 5 m) est calculée autour de la vue pour ne pas couper les écoulements, puis retirée. Si la vue est trop étendue pour la maille choisie, le calcul est réduit à un rectangle au centre de la vue (cadre pointillé). L\u2019estimation sous le choix de la maille indique la taille du calcul avant de le lancer.</p></div>' +
     '<div class="card"><h2>Eaux souterraines</h2><p>Méthode inspirée des cartographies de vulnérabilité intrinsèque du BRGM (guide de délimitation des aires d\u2019alimentation de captages et de leur vulnérabilité) : infiltration (IDPR), épaisseur de zone non saturée, sol, nature de l\u2019aquifère, pente.</p>' + critTbl('ESO') + '</div>' +
     '<div class="card"><h2>Eaux superficielles</h2><p>Approche par transfert de surface : ruissellement (IDPR), pente, proximité du réseau et du littoral, aptitude du sol au ruissellement, occupation du sol, zones saturées.</p>' + critTbl('ESU') + '</div>' +
