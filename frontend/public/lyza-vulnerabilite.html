@@ -197,6 +197,8 @@ table.tt tr{cursor:pointer}
 .insx .obj .ow{margin-top:4px;font-size:11.5px}
 .insx .lst{margin:0;padding-left:16px}
 .insx .foot{font-size:11.5px;color:var(--ink-dim)}
+.insx table.mil td:last-child{text-align:right;word-break:break-word}
+#parcFiche,#insp .ib{overflow-wrap:anywhere}
 .insx h4{margin:12px 0 4px;font-size:13px;font-family:var(--font-heading)}
 #parcFiche{margin-top:10px;border-top:2px solid var(--ink);padding-top:8px;font-size:12.5px}
 #parcFiche>h3{margin:0 0 6px;font-size:14.5px}
@@ -2148,7 +2150,10 @@ function bar(v, col) { return '<span class="sc"><i style="width:' + Math.round(c
 function tag(k, out) { return k < 0 ? '' : '<span class="tag" style="background:' + RAMP[out][k] + ';color:' + (k >= 3 ? '#fff' : '#1b2a1f') + '">' + CLASS_LBL[k] + '</span>'; }
 function divBars(f, other) {
   var rows = f.slice().filter(function (q) { return Math.abs(q.dev) >= 0.005; }).sort(function (a, b) { return b.dev - a.dev; });
-  if (Math.abs(other) >= 0.01) rows.push({ label: 'Données manquantes, arrondis', dev: other, kind: 'x' });
+  // les petits apports et l'effet des données manquantes restent visibles, pour que la somme des barres donne l'écart total
+  var small = 0; f.forEach(function (q) { if (Math.abs(q.dev) < 0.005) small += q.dev; });
+  if (Math.abs(small) >= 0.005) rows.push({ label: 'Autres facteurs (chacun < 0,005)', dev: small, kind: 'x' });
+  if (Math.abs(other) >= 0.005) rows.push({ label: 'Données manquantes, arrondis', dev: other, kind: 'x' });
   if (!rows.length) return '<p class="hint">Tous les facteurs sont proches de la moyenne de la zone.</p>';
   var mx = Math.max.apply(null, rows.map(function (q) { return Math.abs(q.dev); })) || 1;
   var grp = { c: 'milieu', p: 'pression', e: 'enjeu' };
@@ -2413,7 +2418,7 @@ function renderParcels() {
   }).join('');
   $('parcTotal').hidden = !n;
   $('parcTotal').textContent = n + ' parcelle' + (n > 1 ? 's' : '') + ' — ' + fmtInt(parcArea()) + ' m² (' + fmtNum(parcArea() / 1e4, 2) + ' ha)' + (PARC.mergedGeom ? ' · contour fusionné' : '');
-  $('parcMerge').hidden = n < 2;
+  $('parcMerge').hidden = n < 2 || !!PARC.mergedGeom;
   $('parcIsoRow').hidden = !PARC.mergedGeom;
   $('parcTools').hidden = !n;
   refreshParcelFiche();
@@ -2489,7 +2494,7 @@ function refreshParcelFiche() {
   var aq = modeOf(I.map(function (i) { return R.aqIdx && R.aqIdx[i] >= 0 ? R.aqFeats[R.aqIdx[i]].properties.LibelleEH : null; }));
   var clc = modeOf(I.map(function (i) { return R.clc && R.clc[i] ? String(R.clc[i]).slice(0, 2) : null; }));
   var zh = 0; I.forEach(function (i) { if (R.zhp && R.zhp[i]) zh++; });
-  h += '<h4>Milieu</h4><table class="cr">' +
+  h += '<h4>Milieu</h4><table class="mil">' +
     '<tr><td>Hauteur au-dessus du drain (zone non saturée)</td><td>' + fmtNum(hand[0], 1) + ' m<br><small>min. ' + fmtNum(hand[1], 1) + ' m</small></td></tr>' +
     '<tr><td>IDPR recalculé</td><td>' + fmtNum(idpr[0], 0) + '<br><small>' + (idpr[0] < 1000 ? 'infiltration dominante' : 'ruissellement dominant') + '</small></td></tr>' +
     '<tr><td>Pente moyenne</td><td>' + fmtNum(slope[0], 1) + ' %</td></tr>' +
