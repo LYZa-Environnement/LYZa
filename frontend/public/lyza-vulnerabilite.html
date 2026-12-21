@@ -2458,6 +2458,13 @@ function initInspector() {
   $('inspBody').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-thr]');
     if (b) { FLOW.thr = +b.dataset.thr; store('flowThr', FLOW.thr); computeFlow(); return; }
+    var jb = e.target.closest('button[data-junc]');
+    if (jb) {
+      var Rr = S.R, fr = FLOW.res && FLOW.res.f;
+      if (jb.dataset.junc === '1' && fr && fr.firstRiver > 0) FLOW.at = { run: Rr.runId, from: Rr.G.idx(INS.ll.lng, INS.ll.lat), i: fr.path[fr.firstRiver] };
+      else FLOW.at = null;
+      computeFlow(); return;
+    }
     var sb = e.target.closest('button[data-snap]');
     if (sb) { FLOW.snap = sb.dataset.snap === '1'; store('flowSnap', FLOW.snap); computeFlow(); return; }
     if (e.target.id === 'flowZoom' && FLOW.res && FLOW.res.up && FLOW.res.up.length) { map.fitBounds(L.polygon(FLOW.res.up).getBounds().extend(L.polyline(FLOW.res.path).getBounds()), { padding: [30, 30] }); return; }
@@ -2500,20 +2507,26 @@ function ringsToMulti(G, rings) {
 }
 function flowKey() {
   var R = S.R; if (!R || !INS.ll || !R.runId) return null;
-  var i = R.G.idx(INS.ll.lng, INS.ll.lat); return i < 0 ? null : R.runId + ':' + i + ':' + FLOW.thr + ':' + FLOW.snap;
+  var i = flowCell(R); return i < 0 ? null : R.runId + ':' + i + ':' + FLOW.thr + ':' + (FLOW.at ? 'j' : FLOW.snap);
+}
+// cellule de départ : le point cliqué, ou sa jonction avec le réseau (FLOW.at)
+function flowCell(R) {
+  var i = R.G.idx(INS.ll.lng, INS.ll.lat);
+  if (FLOW.at && (FLOW.at.run !== R.runId || FLOW.at.from !== i)) FLOW.at = null;
+  return FLOW.at ? FLOW.at.i : i;
 }
 function clearFlow() { if (FLOW.group) FLOW.group.clearLayers(); }
 function computeFlow() {
   var R = S.R, key = flowKey();
   if (!FLOW.on || !key) { clearFlow(); updateFlowSec(); return; }
   if (FLOW.key === key && FLOW.res) { drawFlow(); updateFlowSec(); return; }
-  var i = R.G.idx(INS.ll.lng, INS.ll.lat);
+  var i = flowCell(R), junc = !!FLOW.at;
   FLOW.key = key; FLOW.res = null; clearFlow();
   if (!R.valid[i]) { FLOW.res = { err: 'Ce point est en mer ou hors du relief calculé.' }; updateFlowSec(); return; }
   updateFlowSec();
-  Work.run({ cmd: 'flow', i: i, runId: R.runId, thr: FLOW.thr, snapM: FLOW.snap ? 25 : 0 }).then(function (f) {
+  Work.run({ cmd: 'flow', i: i, runId: R.runId, thr: FLOW.thr, snapM: junc ? 0 : (FLOW.snap ? 25 : 0) }).then(function (f) {
     if (FLOW.key !== key) return;
-    FLOW.res = postFlow(R, f); drawFlow(); updateFlowSec();
+    FLOW.res = postFlow(R, f); FLOW.res.junc = junc; drawFlow(); updateFlowSec();
   }, function (e) {
     if (FLOW.key !== key) return;
     FLOW.res = { err: /stale/.test(e.message) ? 'Relancez le calcul pour interroger les écoulements.' : 'Calcul des écoulements impossible (' + e.message + ').' };
@@ -2579,15 +2592,19 @@ function flowHtml() {
   if (o.err) return h + '<p class="hint">' + esc(o.err) + '</p>';
   var f = o.f, R = S.R;
   h += '<div class="flg"><span><i class="lg-up"></i>bassin amont</span><span><i class="lg-path"></i>trajet le plus probable</span><span><i class="lg-cor"></i>couloir d\u2019incertitude</span></div>';
-  if (f.snapped) h += '<p class="hint">Point recalé sur le cours d\u2019eau le plus proche (à ' + fmtDist(f.snapD) + ') pour tracer son bassin. <button class="chip" data-snap="0">Utiliser le point exact</button></p>';
-  else if (!FLOW.snap) h += '<p class="hint">Bassin du point exact. <button class="chip" data-snap="1">Recaler sur un cours d\u2019eau à moins de 25 m</button></p>';
+  if (o.junc) h += '<p class="hint">Bassin du cours d\u2019eau au point où l\u2019écoulement issu du point cliqué le rejoint. <button class="chip" data-junc="0">Revenir au point cliqué</button></p>';
+  else if (f.snapped) h += '<p class="hint">Point recalé sur le cours d\u2019eau le plus proche (à ' + fmtDist(f.snapD) + ') pour tracer son bassin. <button class="chip" data-snap="0">Utiliser le point exact</button></p>';
+  else {
+    if (f.firstRiver > 0 && f.area < 1e4 && o.dRiv != null) h += '<p class="hint">Point sur un versant : son bassin propre est très petit. <button class="chip" data-junc="1">Bassin du cours d\u2019eau rejoint (' + fmtDist(o.dRiv) + ' en aval)</button></p>';
+    if (!FLOW.snap) h += '<p class="hint">Bassin du point exact. <button class="chip" data-snap="1">Recaler sur un cours d\u2019eau à moins de 25 m</button></p>';
+  }
   // bassin amont
   var mean = function (q) {
     var a = R.idx[S.cmp][q], cb = f.cbox, s = 0, n = 0;
     for (var y = 0; y < cb[3]; y++) for (var x = 0; x < cb[2]; x++) { if (!f.crop[y * cb[2] + x]) continue; var i = (y + cb[1]) * R.G.w + x + cb[0]; if (!R.dom[i]) continue; var v = V8(a, i); if (v === v) { s += v; n++; } }
     return n ? s / n : NaN;
   };
-  h += '<table class="cr"><tr><td><b>Bassin versant amont</b><br><small>' + fmtInt(f.n) + ' mailles de ' + R.res + ' m</small></td><td><b>' + fmtArea(f.area) + '</b></td></tr>';
+  h += '<table class="cr"><tr><td><b>Bassin versant amont</b><br><small>' + fmtInt(f.n) + (f.n > 1 ? ' mailles' : ' maille') + ' de ' + R.res + ' m</small></td><td><b>' + fmtArea(f.area) + '</b></td></tr>';
   if (f.n > 1) h += '<tr><td>Vulnérabilité intrinsèque moyenne du bassin<br><small>synthèse moyenne ' + fmtNum(mean('G'), 2) + '</small></td><td>' + bar(mean('V'), RAMP.V[3]) + ' ' + fmtNum(mean('V'), 2) + '</td></tr>';
   h += '<tr><td>Pressions situées dans le bassin</td><td>' + fmtInt(o.icpe.length) + ' ICPE · ' + fmtInt(o.step.length) + ' STEU</td></tr></table>';
   if (f.trunc) h += '<p class="note warn">Le bassin déborde de la zone calculée : la surface indiquée est un minimum. Calculez la Manche entière, ou une vue plus large, pour le bassin complet.</p>';
