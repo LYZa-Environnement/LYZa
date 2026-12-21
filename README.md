@@ -635,6 +635,16 @@ principal si le navigateur refuse le worker).
   l'API Carto cadastre de l'IGN, fusion `turf.union` (turf chargé à la
   demande), contour isolé, export GeoJSON, fiche de vulnérabilité du site
   (échantillonnage fin dans le contour) et calcul à 25 m sur le secteur.
+- **Relief LiDAR HD** : MNT LiDAR HD de l'IGN (WMS-R `IGNF_LIDAR-HD_MNT_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93`),
+  complété par le RGE ALTI dans les ZICAD ; masque terre/mer du RGE ALTI
+  (le LiDAR inclut l'estran). Mailles « site » de 10 et 5 m sur la vue,
+  avec le réseau BD TOPO (`troncon_hydrographique`, buses comprises) gravé
+  de 2 m dans le relief.
+- **Écoulements** : au clic, bassin versant amont (propagation dans l'ordre
+  topologique du Priority-Flood), trajet aval D8 et couloir d'incertitude
+  (écoulement multidirectionnel de Freeman, seuil 5 / 1 / 0,1 % du flux,
+  canalisé dans le réseau), contours tracés sur les bords des pixels ; état
+  hydrologique gardé dans le worker ; export GeoJSON.
 - **Mailles** : budget de pixels selon l'appareil (6,4 M sur ordinateur,
   2,6 M sur téléphone) ; Manche entière jusqu'à 50 m ; 25 m sur la vue
   actuelle, avec 2,5 km de marge calculée pour les écoulements et
