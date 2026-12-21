@@ -1040,8 +1040,8 @@ function localCalib(msg) {
     if (it === nIt) break;
     var so = avg(X1, Y1), os = avg(X2, Y2), al = msg.gain || 0.6;
     for (c = 0; c < N; c++) {
-      if (!va[c] || !(os[c] === os[c])) continue; var a1 = so[c] === so[c] ? so[c] : 0;
-      var l = L[c] + al * Math.log((a1 + E) / (os[c] + E)); l = Math.max(-lim, Math.min(lim, l));
+      if (!va[c] || !(os[c] === os[c]) || (msg.mask && !msg.mask[c])) continue; var a1 = so[c] === so[c] ? so[c] : 0;
+      var l = L[c] + al * Math.log((a1 + E) / (os[c] + E)); l = Math.max(-lim, Math.min(msg.up != null ? Math.log(msg.up) : lim, l));
       var lk = Math.log(msg.K[c]), lo = Math.min(0, Math.log(msg.kmin) - lk), hi = Math.max(0, Math.log(msg.kmax) - lk); L[c] = Math.max(lo, Math.min(hi, l));
     }
   }
@@ -2810,7 +2810,7 @@ function renderResult() {
   overlay.setOpacity(S.opac);
   var c = S.crit ? CRIT[S.cmp].find(function (q) { return q.id === S.crit; }) : null;
   $('mtTitle').textContent = c ? 'Critère : ' + c.label : (facMode ? 'Facteurs explicatifs — ' : '') + OUT_LBL[S.out] + ' — ' + CMP_LBL[S.cmp];
-  $('mtSub').textContent = 'Maille ' + R.res + ' m · ' + (S.crit ? 'note de vulnérabilité 0–1' : (S.cls === 'q' ? 'classes en quintiles' : 'seuils fixes')) + ' · ' + (R.ext === 'dep' ? 'Manche' : 'vue actuelle') + (S.out === 'G' && S.noE && !S.crit ? ' · sans les enjeux' : '');
+  $('mtSub').textContent = 'Maille ' + R.res + ' m · ' + (S.crit ? 'note de vulnérabilité 0–1' : (S.cls === 'q' ? 'classes en quintiles' : 'seuils fixes')) + ' · ' + (R.ext === 'dep' ? 'Manche' : 'vue actuelle');
   updateLegend();
   if (typeof refreshTerritories === 'function') refreshTerritories();
   if (typeof refreshInspector === 'function') refreshInspector();
@@ -4327,14 +4327,14 @@ if (window.L) boot(); else window.addEventListener('load', boot);
  setTimeout(function(){document.getElementById('btnRun')&&0;},0);
  var bt=document.createElement('button'),out=document.createElement('pre');bt.textContent='LANCER ESSAIS';out.id='expOut';out.style.cssText='position:fixed;left:400px;top:120px;z-index:9999;background:#fff;font-size:10px;max-height:700px;overflow:auto';bt.style.cssText='position:fixed;left:700px;top:20px;z-index:9999';document.body.append(bt,out);
  var inp=document.createElement('textarea');inp.setAttribute('aria-label','essais');inp.style.cssText='position:fixed;left:700px;top:50px;z-index:9999;width:300px;height:50px';document.body.append(inp);
- inp.value='[{"n":"base"},{"n":"L1500","rad":1500},{"n":"L3000","rad":3000},{"n":"L1500 d10","rad":1500,"dec":10}]';
+ inp.value='[{"n":"base"},{"n":"U1 1500","rad":1500,"up":1},{"n":"U1 1500 soc","rad":1500,"up":1,"soc":1},{"n":"U1 1500 soc k2e-6 lim10","rad":1500,"up":1,"soc":1,"kmin":2e-6,"lim":10},{"n":"U1 1000 soc d10","rad":1000,"up":1,"soc":1,"dec":10},{"n":"U1.5 1500 soc","rad":1500,"up":1.5,"soc":1}]';
  bt.onclick=async function(){var R=S.R,f=function(x,d){return x===x?x.toFixed(d==null?1:d):'-'};out.textContent='…';[].forEach.call(document.body.children,function(e){if(e!==out&&e!==bt&&e!==inp&&e.id!=='tick')e.style.display='none';});var tk=document.createElement('p');tk.id='tick';tk.setAttribute('role','timer');document.body.append(tk);var n0=0,iv=setInterval(function(){tk.textContent='t'+(n0++);},5000);
   if(!PIEZO.res)await piezoCheck(R);
   var T='essai | ≤30m med rho biais | tous med rho biais | drainés biais | ZH in/out | réseau têtes Dso(m) Dos(m) loin% déborde% | K socle géom p10 p90 | s\n';
   var L=JSON.parse(inp.value);
   for(var q of L){try{ GW.dec=q.dec||0;R.gwM=null;var t0=Date.now(),h=null;if(q.k)GW.P=q.k;else GW.P={};
    await runNappe(R);
-   if(q.rad){var P=gwRasters(R,true);var o=await Work.run({cmd:'localCalib',runId:R.runId,z:R.z.slice(),K:P.K,b:P.b,p:P.p,a:P.a,dom:Uint8Array.from(R.dom),rad:q.rad,nIt:q.it||8,sw:25,kmin:q.kmin||5e-6,kmax:q.kmax||2e-4,lim:q.lim||5,cap:q.cap||1500,gain:q.gain||.6});R.gwM=o.M;await runNappe(R);h=o.hist;}
+   if(q.rad){var P=gwRasters(R,true);var o=await Work.run({cmd:'localCalib',runId:R.runId,z:R.z.slice(),K:P.K,b:P.b,p:P.p,a:P.a,dom:Uint8Array.from(R.dom),rad:q.rad,nIt:q.it||8,sw:25,kmin:q.kmin||5e-6,kmax:q.kmax||2e-4,lim:q.lim||5,cap:q.cap||1500,gain:q.gain||.6,up:q.up,mask:q.soc?Uint8Array.from(R.gwCls,function(k){return k<=LITHO_IX.volc?1:0}):null});R.gwM=o.M;await runNappe(R);h=o.hist;}
    var ms=Date.now()-t0,P2=gwRasters(R);var z=await Work.run({cmd:'localCalib',runId:R.runId,z:R.z.slice(),K:P2.K,b:P2.b,p:P2.p,a:P2.a,dom:Uint8Array.from(R.dom),rad:1500,nIt:0,kmin:1e-9,kmax:1,lim:5});var n=z.hist[0];
    P2=gwRasters(R);
    PIEZO.res.list.forEach(function(v){v.mod=(v.alt===v.alt?v.alt:v.z)-R.gwHead[v.i];});var s=piezoStats(PIEZO.res.list);
