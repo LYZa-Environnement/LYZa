@@ -47,6 +47,10 @@ export default function Footer() {
               LYZa Maillage
             </a>
             <br />
+            <a href={`${import.meta.env.BASE_URL}lyza-vulnerabilite.html`} style={{ color: 'var(--color-accent-ink)' }}>
+              LYZa Vulnérabilité
+            </a>
+            <br />
             <a href={`${import.meta.env.BASE_URL}plaquette/`} style={{ color: 'var(--color-accent-ink)' }}>
               Faire appel à LYZa (plaquette)
             </a>
