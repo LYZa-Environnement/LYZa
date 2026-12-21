@@ -640,8 +640,13 @@ principal si le navigateur refuse le worker).
   (le LiDAR inclut l'estran). Mailles « site » de 10 et 5 m sur la vue,
   avec le réseau BD TOPO (`troncon_hydrographique`, buses comprises) gravé
   de 2 m dans le relief.
-- **Écoulements** : au clic, bassin versant amont (propagation dans l'ordre
-  topologique du Priority-Flood), trajet aval D8 et couloir d'incertitude
+- **Écoulements** : relief comblé par Priority-Flood + ε (Barnes et al.,
+  2014 ; testé sur 3 124 cuvettes : aucune maille sans exutoire). Au clic,
+  bassin versant amont en écoulement multidirectionnel : part du
+  ruissellement de chaque maille qui atteint le point, calculée par tri
+  topologique de Kahn sur le sous-graphe des mailles reliées au point
+  (bassin ≥ 50 %, frange ≥ seuil, aire contributive, surface D8 pour
+  comparaison ; écart à une référence < 1e-7). Trajet aval D8 et couloir d'incertitude
   (écoulement multidirectionnel de Freeman, seuil 5 / 1 / 0,1 % du flux,
   canalisé dans le réseau), contours tracés sur les bords des pixels ; état
   hydrologique gardé dans le worker ; export GeoJSON. Un clic à moins de

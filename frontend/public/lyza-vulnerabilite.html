@@ -201,7 +201,7 @@ table.tt tr{cursor:pointer}
 #parcFiche,#insp .ib{overflow-wrap:anywhere}
 .tog2{font:400 11.5px Verdana,sans-serif;color:var(--ink-dim);margin-left:6px;cursor:pointer}.tog2 input{vertical-align:middle;accent-color:var(--accent)}
 .flg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--ink-dim);margin:0 0 6px}.flg i{display:inline-block;width:16px;height:9px;margin-right:4px;vertical-align:middle;border-radius:2px}
-.flg .lg-up{border:2px dashed #1d4ed8;background:rgba(59,130,246,.12)}.flg .lg-path{height:3px;background:#0b3c7a}.flg .lg-cor{background:rgba(34,211,238,.45);border:1px solid #0e7490}
+.flg .lg-up{border:2px dashed #1d4ed8;background:rgba(59,130,246,.12)}.flg .lg-env{border:1px dotted #3b82f6;background:rgba(147,197,253,.3)}.flg .lg-path{height:3px;background:#0b3c7a}.flg .lg-cor{background:rgba(34,211,238,.45);border:1px solid #0e7490}
 .insx h4{margin:12px 0 4px;font-size:13px;font-family:var(--font-heading)}
 #parcFiche{margin-top:10px;border-top:2px solid var(--ink);padding-top:8px;font-size:12.5px}
 #parcFiche>h3{margin:0 0 6px;font-size:14.5px}
@@ -742,6 +742,89 @@ function traceRings(isIn, x0, y0, x1, y1) {
   });
   return rings;
 }
+// --- écoulement multidirectionnel (MFD) ---------------------------------------------------------
+// Récepteurs d'une maille et parts transmises (somme = 1) : Freeman (1991), exposant 1,1, vers toutes les
+// voisines plus basses du MNT comblé ; écoulement canalisé (direction D8) sur le réseau hydrographique ;
+// direction D8 de repli dans les replats où l'arrondi en 32 bits efface la pente epsilon.
+var MDX = [1, 1, 0, -1, -1, -1, 0, 1], MDY = [0, 1, 1, 1, 0, -1, -1, -1], MDD = [1, Math.SQRT2, 1, Math.SQRT2, 1, Math.SQRT2, 1, Math.SQRT2];
+function mfdRecv(c, nb, wt) {
+  var w = HY.w, h = HY.h, zf = HY.zf, rec = HY.rec;
+  if (HY.river[c] && rec[c] >= 0) { nb[0] = rec[c]; wt[0] = 1; return 1; }
+  var cx = c % w, cy = (c - cx) / w, cnt = 0, sw = 0, x, y, d;
+  for (d = 0; d < 8; d++) {
+    x = cx + MDX[d]; y = cy + MDY[d];
+    if (x < 0 || y < 0 || x >= w || y >= h) continue;
+    var n = y * w + x, dz = zf[c] - zf[n];
+    if (!(dz > 0)) continue;
+    var ww = Math.pow(dz / MDD[d], 1.1); nb[cnt] = n; wt[cnt] = ww; sw += ww; cnt++;
+  }
+  if (cnt && sw > 0) { for (d = 0; d < cnt; d++) wt[d] /= sw; return cnt; }
+  if (rec[c] >= 0) { nb[0] = rec[c]; wt[0] = 1; return 1; }
+  return 0; // exutoire (bord de carte, mer)
+}
+// la maille c envoie-t-elle une part de son eau vers sa voisine n ? (test rapide, cohérent avec mfdRecv)
+function mfdGives(c, n) {
+  var zf = HY.zf, rec = HY.rec;
+  if (!(zf[c] === zf[c])) return false;
+  if (HY.river[c] && rec[c] >= 0) return rec[c] === n;
+  if (zf[c] > zf[n]) return true;
+  if (rec[c] !== n) return false;
+  var w = HY.w, h = HY.h, cx = c % w, cy = (c - cx) / w;
+  for (var d = 0; d < 8; d++) {
+    var x = cx + MDX[d], y = cy + MDY[d];
+    if (x >= 0 && y >= 0 && x < w && y < h && zf[c] > zf[y * w + x]) return false;
+  }
+  return true;
+}
+// Parts amont F vers le point i0 : remontée en largeur puis tri topologique de Kahn.
+function mfdUpstream(i0) {
+  var N = HY.N, w = HY.w, h = HY.h;
+  var inS = HY.inS || (HY.inS = new Uint8Array(N)), pend = HY.pend || (HY.pend = new Uint8Array(N));
+  var F = HY.F || (HY.F = new Float32Array(N)), Q = HY.Q || (HY.Q = new Int32Array(N));
+  var nS = 0, qi, n, c, x, y, d, j, cnt;
+  // a) mailles reliées au point par au moins un chemin descendant
+  Q[nS++] = i0; inS[i0] = 1;
+  for (qi = 0; qi < nS; qi++) {
+    n = Q[qi]; var nx = n % w, ny = (n - nx) / w;
+    for (d = 0; d < 8; d++) {
+      x = nx + MDX[d]; y = ny + MDY[d];
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      c = y * w + x;
+      if (!inS[c] && mfdGives(c, n)) { inS[c] = 1; Q[nS++] = c; }
+    }
+  }
+  // b) degrés : nombre de récepteurs de chaque maille situés dans le sous-graphe
+  var nb = new Int32Array(8), wt = new Float64Array(8);
+  for (qi = 1; qi < nS; qi++) {
+    c = Q[qi]; cnt = mfdRecv(c, nb, wt); var p = 0;
+    for (j = 0; j < cnt; j++) if (inS[nb[j]]) p++;
+    pend[c] = p;
+  }
+  pend[i0] = 0;
+  // c) Kahn : file des mailles dont tous les récepteurs sont traités
+  var K = new Int32Array(nS), head = 0, tail = 0;
+  K[tail++] = i0; F[i0] = 1;
+  while (head < tail) {
+    n = K[head++];
+    if (n !== i0) {
+      cnt = mfdRecv(n, nb, wt); var f = 0;
+      for (j = 0; j < cnt; j++) f += wt[j] * F[nb[j]];
+      F[n] = f;
+    }
+    var mx = n % w, my = (n - mx) / w;
+    for (d = 0; d < 8; d++) {
+      x = mx + MDX[d]; y = my + MDY[d];
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      c = y * w + x;
+      if (inS[c] && pend[c] > 0 && c !== i0 && mfdGives(c, n)) { if (--pend[c] === 0) K[tail++] = c; }
+    }
+  }
+  return { F: F, list: Q, nS: nS, ok: tail === nS, inS: inS, pend: pend };
+}
+function mfdReset(U) {
+  for (var k = 0; k < U.nS; k++) { var c = U.list[k]; U.inS[c] = 0; U.pend[c] = 0; U.F[c] = 0; }
+}
+
 // aires drainées (nombre de mailles), recalculées à la demande et gardées pour les clics suivants
 function accum() {
   if (HY.acc) return HY.acc;
@@ -776,23 +859,41 @@ function flow(msg) {
       if (bi >= 0 && bi !== i0 && ba > 2 * A[i0]) { i0 = bi; snapped = true; snapD = Math.sqrt(bd) * res[by]; }
     }
   }
-  // 1. bassin versant amont : propagation dans l'ordre topologique (aval -> amont)
-  var up = HY.up || (HY.up = new Uint8Array(N)), list = [], area = 0, trunc = false;
+  // 1. bassin versant amont D8 (une seule direction) : gardé pour comparaison
+  var up = HY.up || (HY.up = new Uint8Array(N)), list = [], areaD8 = 0;
   up[i0] = 1; list.push(i0);
-  var minx = w, miny = h, maxx = 0, maxy = 0;
   for (k = 0; k < no; k++) {
     c = order[k];
     if (c !== i0 && rec[c] >= 0 && up[rec[c]]) { up[c] = 1; list.push(c); }
   }
-  for (k = 0; k < list.length; k++) {
-    c = list[k]; x = c % w; y = (c - x) / w;
-    area += res[y] * res[y];
+  for (k = 0; k < list.length; k++) { c = list[k]; areaD8 += res[(c - c % w) / w] * res[(c - c % w) / w]; up[c] = 0; }
+  var nD8 = list.length; list = null;
+  // 1 bis. bassin versant amont en écoulement multidirectionnel (MFD) : part F du ruissellement de chaque
+  // maille qui atteint le point. a) remontée des mailles reliées au point par au moins un chemin descendant ;
+  // b) tri topologique de Kahn sur ce sous-graphe : une maille n'est calculée qu'une fois tous ses récepteurs
+  // calculés, F = somme des parts transmises (F = 1 au point).
+  var U = mfdUpstream(i0), F = U.F, Sl = U.list, nS = U.nS;
+  var thr = msg.thr || 0.01, area = 0, areaEnv = 0, areaEff = 0, nCore = 0, trunc = false;
+  var minx = w, miny = h, maxx = -1, maxy = -1;
+  for (k = 0; k < nS; k++) {
+    c = Sl[k]; var fc = F[c]; if (!(fc >= 0.001)) continue;
+    x = c % w; y = (c - x) / w; var a = res[y] * res[y];
+    areaEff += fc * a;
+    if (fc >= 0.5) { area += a; nCore++; }
+    if (fc >= thr) { areaEnv += a; if (x === 0 || y === 0 || x === w - 1 || y === h - 1) trunc = true; }
     if (x < minx) minx = x; if (x > maxx) maxx = x; if (y < miny) miny = y; if (y > maxy) maxy = y;
-    if (x === 0 || y === 0 || x === w - 1 || y === h - 1) trunc = true;
   }
-  var upRings = traceRings(function (xx, yy) { return xx >= 0 && yy >= 0 && xx < w && yy < h && up[yy * w + xx] === 1; }, minx, miny, maxx, maxy);
-  var bw = maxx - minx + 1, bh = maxy - miny + 1, crop = new Uint8Array(bw * bh);
-  for (k = 0; k < list.length; k++) { c = list[k]; x = c % w; y = (c - x) / w; crop[(y - miny) * bw + (x - minx)] = 1; up[c] = 0; }
+  if (maxx < 0) { minx = maxx = i0 % w; miny = maxy = (i0 - minx) / w; }
+  var Fat = function (xx, yy) { return xx >= 0 && yy >= 0 && xx < w && yy < h ? F[yy * w + xx] : 0; };
+  var upRings = traceRings(function (xx, yy) { return Fat(xx, yy) >= 0.5; }, minx, miny, maxx, maxy);
+  var envRings = traceRings(function (xx, yy) { return Fat(xx, yy) >= thr; }, minx, miny, maxx, maxy);
+  var bw = maxx - minx + 1, bh = maxy - miny + 1, fq = new Uint8Array(bw * bh);
+  for (k = 0; k < nS; k++) {
+    c = Sl[k]; var f2 = F[c];
+    if (f2 >= 0.001) { x = c % w; y = (c - x) / w; fq[(y - miny) * bw + (x - minx)] = Math.max(1, Math.round(f2 * 255)); }
+  }
+  var dbg = msg.debug ? F.slice() : null;
+  mfdReset(U);
   // 2. trajet aval le plus probable (D8)
   var path = [i0], len = 0, firstRiver = river[i0] ? 0 : -1, cur = i0, guard = 0;
   while (rec[cur] >= 0 && guard++ < N) {
@@ -803,23 +904,13 @@ function flow(msg) {
   }
   var ex = cur % w, ey = (cur - ex) / w, end = (ex === 0 || ey === 0 || ex === w - 1 || ey === h - 1) ? 'bord' : 'mer';
   // 3. couloir d'incertitude : écoulement multidirectionnel (Freeman, p = 1,1), canalisé sur le réseau
-  var thr = msg.thr || 0.01, mass = HY.mass || (HY.mass = new Float32Array(N)), touched = [i0];
-  var DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1], DD = [1, Math.SQRT2, 1, Math.SQRT2, 1, Math.SQRT2, 1, Math.SQRT2];
+  var mass = HY.mass || (HY.mass = new Float32Array(N)), touched = [i0];
   mass[i0] = 1;
   var nb = new Int32Array(8), wt = new Float64Array(8);
   for (k = no - 1; k >= 0; k--) {
     c = order[k]; var m = mass[c]; if (!(m > 1e-6)) continue;
-    if (river[c] && rec[c] >= 0) { if (!mass[rec[c]]) touched.push(rec[c]); mass[rec[c]] += m; continue; }
-    var cx = c % w, cy = (c - cx) / w, cnt = 0, sw = 0;
-    for (var d = 0; d < 8; d++) {
-      x = cx + DX[d]; y = cy + DY[d];
-      if (x < 0 || y < 0 || x >= w || y >= h) continue;
-      var n = y * w + x, dz = zf[c] - zf[n];
-      if (!(dz > 0)) continue;
-      var ww = Math.pow(dz / DD[d], 1.1); nb[cnt] = n; wt[cnt] = ww; sw += ww; cnt++;
-    }
-    if (!cnt || !(sw > 0)) { if (rec[c] >= 0) { if (!mass[rec[c]]) touched.push(rec[c]); mass[rec[c]] += m; } continue; }
-    for (var j = 0; j < cnt; j++) { if (!mass[nb[j]]) touched.push(nb[j]); mass[nb[j]] += m * wt[j] / sw; }
+    var cnt = mfdRecv(c, nb, wt);
+    for (var j = 0; j < cnt; j++) { if (!mass[nb[j]]) touched.push(nb[j]); mass[nb[j]] += m * wt[j]; }
   }
   // couloir = au moins thr du flux, élargi d'une maille autour du trajet D8
   var cor = new Set();
@@ -832,8 +923,9 @@ function flow(msg) {
   var cminx = w, cminy = h, cmaxx = 0, cmaxy = 0, corArr = new Int32Array(cor.size), q = 0;
   cor.forEach(function (v) { corArr[q++] = v; var xx = v % w, yy = (v - xx) / w; if (xx < cminx) cminx = xx; if (xx > cmaxx) cmaxx = xx; if (yy < cminy) cminy = yy; if (yy > cmaxy) cmaxy = yy; });
   var corRings = cor.size ? traceRings(function (xx, yy) { return xx >= 0 && yy >= 0 && xx < w && yy < h && cor.has(yy * w + xx); }, cminx, cminy, cmaxx, cmaxy) : [];
-  return { i0: i0, snapped: snapped, snapD: snapD, area: area, n: list.length, trunc: trunc, upRings: upRings, crop: crop, cbox: [minx, miny, bw, bh],
-    path: Int32Array.from(path), len: len, end: end, firstRiver: firstRiver, corRings: corRings, cor: corArr, thr: thr };
+  return { i0: i0, snapped: snapped, snapD: snapD, area: area, n: nCore, areaEnv: areaEnv, areaEff: areaEff, areaD8: areaD8, nD8: nD8,
+    nS: nS, kahnOk: U.ok, trunc: trunc, upRings: upRings, envRings: envRings, fq: fq, fbox: [minx, miny, bw, bh],
+    path: Int32Array.from(path), len: len, end: end, firstRiver: firstRiver, corRings: corRings, cor: corArr, thr: thr, F: dbg };
 }
 
 function dist(msg) {
@@ -865,7 +957,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function' && typ
     }
   };
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { terrain: terrain, edt: edt, gaussSum: gaussSum, boxBlur: boxBlur, Heap: Heap, flow: flow, traceRings: traceRings };
+if (typeof module !== 'undefined' && module.exports) module.exports = { terrain: terrain, edt: edt, gaussSum: gaussSum, boxBlur: boxBlur, Heap: Heap, flow: flow, traceRings: traceRings, _hy: function () { return HY; } };
 
 </script>
 <script src="vendor/leaflet.js"></script>
@@ -2555,6 +2647,7 @@ function computeFlow() {
 function postFlow(R, f) {
   var G = R.G, w = G.w, out = { f: f };
   out.up = ringsLL(G, f.upRings);
+  out.env = ringsLL(G, f.envRings);
   out.cor = ringsLL(G, f.corRings);
   out.path = Array.prototype.map.call(f.path, function (c) { var x = c % w, y = (c - x) / w; return pxLL(G, x + 0.5, y + 0.5); });
   // distance le long du trajet jusqu'au premier cours d'eau
@@ -2570,10 +2663,11 @@ function postFlow(R, f) {
     var id = R.riverId[f.path[f.firstRiver]] - 1, rp = id >= 0 && R.rivFeats ? R.rivFeats[id].properties : null;
     out.river = rp ? (rp.toponyme || rp.nom || rp.cpx_toponyme_de_cours_d_eau || '') : '';
   }
-  // pressions situées dans le bassin amont
-  var cb = f.cbox, inUp = function (c) { var ll = c.geometry.coordinates, i = G.idx(ll[0], ll[1]); if (i < 0) return false; var x = i % w, y = (i - x) / w; x -= cb[0]; y -= cb[1]; return x >= 0 && y >= 0 && x < cb[2] && y < cb[3] && f.crop[y * cb[2] + x] === 1; };
-  out.icpe = (R.icpe || []).filter(function (q) { return icpeWeight(q.properties, S.cmp) > 0 && inUp(q); });
-  out.step = (R.step || []).filter(inUp);
+  // pressions situées dans le bassin amont, avec la part de leur ruissellement qui atteint le point
+  var cb = f.fbox, partOf = function (q) { var ll = q.geometry.coordinates, i = G.idx(ll[0], ll[1]); if (i < 0) return 0; var x = i % w, y = (i - x) / w; x -= cb[0]; y -= cb[1]; return x >= 0 && y >= 0 && x < cb[2] && y < cb[3] ? f.fq[y * cb[2] + x] / 255 : 0; };
+  var inUp = function (arr, wf) { var o2 = []; (arr || []).forEach(function (q) { var p = partOf(q); if (p >= f.thr && wf(q) > 0) o2.push({ q: q, p: p }); }); return o2.sort(function (a, b) { return b.p - a.p; }); };
+  out.icpe = inUp(R.icpe, function (q) { return icpeWeight(q.properties, S.cmp); });
+  out.step = inUp(R.step, function (q) { return stepWeight(q.properties); });
   // enjeux traversés par le couloir
   var ppe = {}, aac = {}, tested = 0;
   for (var j = 0; j < f.cor.length && tested < 400; j++) {
@@ -2594,7 +2688,8 @@ function postFlow(R, f) {
 }
 function drawFlow() {
   clearFlow(); var o = FLOW.res; if (!o || o.err || !FLOW.on) return;
-  if (o.up.length) L.polygon(o.up, { pane: 'flow', interactive: false, color: '#1d4ed8', weight: 2.5, dashArray: '7 5', fillColor: '#3b82f6', fillOpacity: 0.1 }).addTo(FLOW.group);
+  if (o.env.length) L.polygon(o.env, { pane: 'flow', interactive: false, color: '#3b82f6', weight: 1, opacity: 0.7, dashArray: '2 4', fillColor: '#93c5fd', fillOpacity: 0.14 }).addTo(FLOW.group);
+  if (o.up.length) L.polygon(o.up, { pane: 'flow', interactive: false, color: '#1d4ed8', weight: 2.5, dashArray: '7 5', fillColor: '#3b82f6', fillOpacity: 0.12 }).addTo(FLOW.group);
   if (o.cor.length) L.polygon(o.cor, { pane: 'flow', interactive: false, color: '#0e7490', weight: 1, opacity: 0.6, fillColor: '#22d3ee', fillOpacity: 0.32 }).addTo(FLOW.group);
   if (o.path.length > 1) {
     L.polyline(o.path, { pane: 'flow', interactive: false, color: '#fffdf7', weight: 6, opacity: 0.9 }).addTo(FLOW.group);
@@ -2610,25 +2705,29 @@ function flowHtml() {
   if (!o) return h + '<p class="hint">Calcul du bassin versant amont et du trajet aval…</p>';
   if (o.err) return h + '<p class="hint">' + esc(o.err) + '</p>';
   var f = o.f, R = S.R;
-  h += '<div class="flg"><span><i class="lg-up"></i>bassin amont</span><span><i class="lg-path"></i>trajet le plus probable</span><span><i class="lg-cor"></i>couloir d\u2019incertitude</span></div>';
+  var pc = fmtNum(100 * FLOW.thr, FLOW.thr < 0.01 ? 1 : 0) + ' %';
+  h += '<div class="flg"><span><i class="lg-up"></i>bassin amont (≥ 50 %)</span><span><i class="lg-env"></i>frange (≥ ' + pc + ')</span><span><i class="lg-path"></i>trajet le plus probable</span><span><i class="lg-cor"></i>couloir aval (≥ ' + pc + ')</span></div>';
   if (o.junc) h += '<p class="hint">Bassin du cours d\u2019eau au point où l\u2019écoulement issu du point cliqué le rejoint. <button class="chip" data-junc="0">Revenir au point cliqué</button></p>';
   else if (f.snapped) h += '<p class="hint">Point recalé de ' + fmtDist(f.snapD) + ' sur le talweg du cours d\u2019eau voisin pour tracer son bassin. <button class="chip" data-snap="0">Utiliser le point exact</button></p>';
   else {
     if (f.firstRiver > 0 && f.area < 1e4 && o.dRiv != null) h += '<p class="hint">Point sur un versant : son bassin propre est très petit. <button class="chip" data-junc="1">Bassin du cours d\u2019eau rejoint (' + fmtDist(o.dRiv) + ' en aval)</button></p>';
     if (!FLOW.snap) h += '<p class="hint">Bassin du point exact. <button class="chip" data-snap="1">Recaler sur un cours d\u2019eau à moins de 25 m</button></p>';
   }
-  // bassin amont
+  // bassin amont (écoulement multidirectionnel) : moyennes pondérées par la part de ruissellement qui atteint le point
   var mean = function (q) {
-    var a = R.idx[S.cmp][q], cb = f.cbox, s = 0, n = 0;
-    for (var y = 0; y < cb[3]; y++) for (var x = 0; x < cb[2]; x++) { if (!f.crop[y * cb[2] + x]) continue; var i = (y + cb[1]) * R.G.w + x + cb[0]; if (!R.dom[i]) continue; var v = V8(a, i); if (v === v) { s += v; n++; } }
+    var a = R.idx[S.cmp][q], cb = f.fbox, s = 0, n = 0;
+    for (var y = 0; y < cb[3]; y++) for (var x = 0; x < cb[2]; x++) { var p = f.fq[y * cb[2] + x]; if (!p) continue; var i = (y + cb[1]) * R.G.w + x + cb[0]; if (!R.dom[i]) continue; var v = V8(a, i); if (v === v) { s += p * v; n += p; } }
     return n ? s / n : NaN;
   };
-  h += '<table class="cr"><tr><td><b>Bassin versant amont</b><br><small>' + fmtInt(f.n) + (f.n > 1 ? ' mailles' : ' maille') + ' de ' + R.res + ' m</small></td><td><b>' + fmtArea(f.area) + '</b></td></tr>';
-  if (f.n > 1) h += '<tr><td>Vulnérabilité intrinsèque moyenne du bassin<br><small>synthèse moyenne ' + fmtNum(mean('G'), 2) + '</small></td><td>' + bar(mean('V'), RAMP.V[3]) + ' ' + fmtNum(mean('V'), 2) + '</td></tr>';
-  h += '<tr><td>Pressions situées dans le bassin</td><td>' + fmtInt(o.icpe.length) + ' ICPE · ' + fmtInt(o.step.length) + ' STEU</td></tr></table>';
+  h += '<table class="cr"><tr><td><b>Bassin versant amont</b><br><small>mailles dont au moins la moitié du ruissellement atteint le point</small></td><td><b>' + fmtArea(f.area) + '</b></td></tr>';
+  h += '<tr><td>Frange d\u2019incertitude<br><small>au moins ' + pc + ' du ruissellement atteint le point</small></td><td>' + fmtArea(f.areaEnv) + '</td></tr>';
+  h += '<tr><td>Aire contributive<br><small>somme des surfaces × part qui atteint le point · une seule direction (D8) : ' + fmtArea(f.areaD8) + '</small></td><td>' + fmtArea(f.areaEff) + '</td></tr>';
+  if (f.areaEff > 4 * R.res * R.res) h += '<tr><td>Vulnérabilité intrinsèque moyenne du bassin<br><small>pondérée par la part qui atteint le point · synthèse ' + fmtNum(mean('G'), 2) + '</small></td><td>' + bar(mean('V'), RAMP.V[3]) + ' ' + fmtNum(mean('V'), 2) + '</td></tr>';
+  h += '<tr><td>Pressions dans le bassin<br><small>au moins ' + pc + ' de leur ruissellement atteint le point</small></td><td>' + fmtInt(o.icpe.length) + ' ICPE · ' + fmtInt(o.step.length) + ' STEU</td></tr></table>';
+  if (!f.kahnOk) h += '<p class="note warn">Tri topologique incomplet : relief incohérent dans ce secteur, résultat à vérifier.</p>';
   if (f.trunc) h += '<p class="note warn">Le bassin déborde de la zone calculée : la surface indiquée est un minimum. Calculez la Manche entière, ou une vue plus large, pour le bassin complet.</p>';
-  var top = o.icpe.map(function (q) { return { t: 'ICPE', n: q.properties.nom, w: icpeWeight(q.properties, S.cmp) }; }).concat(o.step.map(function (q) { return { t: 'STEU', n: q.properties.NomOuvrageDepollution, w: stepWeight(q.properties) }; })).sort(function (a, b) { return b.w - a.w; }).slice(0, 4);
-  if (top.length) h += '<p class="hint" style="margin-top:4px">Principales : ' + top.map(function (q) { return '<span class="kd ' + q.t.toLowerCase() + '">' + q.t + '</span> ' + esc(q.n || '?'); }).join(' · ') + '</p>';
+  var top = o.icpe.map(function (e) { return { t: 'ICPE', n: e.q.properties.nom, p: e.p, w: icpeWeight(e.q.properties, S.cmp) * e.p }; }).concat(o.step.map(function (e) { return { t: 'STEU', n: e.q.properties.NomOuvrageDepollution, p: e.p, w: stepWeight(e.q.properties) * e.p }; })).sort(function (a, b) { return b.w - a.w; }).slice(0, 4);
+  if (top.length) h += '<p class="hint" style="margin-top:4px">Principales : ' + top.map(function (q) { return '<span class="kd ' + q.t.toLowerCase() + '">' + q.t + '</span> ' + esc(q.n || '?') + ' (' + fmtNum(100 * q.p, 0) + ' %)'; }).join(' · ') + '</p>';
   // trajet aval
   var t = [];
   if (o.dRiv === 0) t.push('Le point est sur un cours d\u2019eau' + (o.river ? ' (« ' + esc(o.river) + ' »)' : '') + '.');
@@ -2639,10 +2738,10 @@ function flowHtml() {
   if (o.aac.length) t.push('Traverse l\u2019aire d\u2019alimentation de captage ' + o.aac.map(function (n) { return '« ' + esc(n) + ' »'; }).join(', ') + '.');
   if (o.baign.length) t.push('Passe à ' + fmtDist(o.baign[0].d) + ' du site de baignade « ' + esc(o.baign[0].nom || '') + ' ».');
   h += '<p class="why" style="margin-top:8px"><b>Trajet aval.</b> ' + t.join(' ') + '</p>';
-  h += '<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="hint" style="margin:0">Couloir :</span>' +
+  h += '<div class="row" style="gap:6px;flex-wrap:wrap;align-items:center"><span class="hint" style="margin:0">Seuil d\u2019incertitude :</span>' +
     [[0.05, '5 % du flux'], [0.01, '1 %'], [0.001, '0,1 %']].map(function (q) { return '<button class="chip" data-thr="' + q[0] + '" aria-pressed="' + (Math.abs(FLOW.thr - q[0]) < 1e-9 ? 'true' : 'false') + '">' + q[1] + '</button>'; }).join('') + '</div>';
   h += '<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><button class="chip" id="flowZoom">Zoomer sur le bassin</button><button class="chip" id="flowExp">Exporter (GeoJSON)</button></div>';
-  h += '<p class="hint">Calculé sur le ' + (R.dem === 'lidar' ? 'MNT LiDAR HD' : 'RGE ALTI') + ' à ' + R.res + ' m, réseau ' + (R.riverSrc || 'BD CARTO') + (R.res <= 25 ? ' gravé de 2 m (passage sous les remblais)' : '') + '. Le couloir réunit les mailles qui reçoivent au moins ' + fmtNum(100 * FLOW.thr, FLOW.thr < 0.01 ? 1 : 0) + ' % du flux en écoulement multidirectionnel, plus une maille de part et d\u2019autre du trajet le plus probable.' + (R.res >= 50 ? ' À cette maille, les petits bassins sont approximatifs : passez à 10 ou 5 m sur la vue pour un site.' : '') + '</p>';
+  h += '<p class="hint">Calculé sur le ' + (R.dem === 'lidar' ? 'MNT LiDAR HD' : 'RGE ALTI') + ' à ' + R.res + ' m, réseau ' + (R.riverSrc || 'BD CARTO') + (R.res <= 25 ? ' gravé de 2 m (passage sous les remblais)' : '') + '. Dépressions comblées (Priority-Flood) puis écoulement multidirectionnel (Freeman, canalisé sur le réseau). Bassin amont : part du ruissellement de chaque maille qui atteint le point, calculée par tri topologique de Kahn sur les ' + fmtInt(f.nS) + ' mailles reliées au point. Couloir aval : mailles qui reçoivent au moins ' + pc + ' du flux, plus une maille de part et d\u2019autre du trajet le plus probable.' + (R.res >= 50 ? ' À cette maille, les petits bassins sont approximatifs : passez à 10 ou 5 m sur la vue pour un site.' : '') + '</p>';
   return h;
 }
 function updateFlowSec() { var el = $('flowSec'); if (el) el.innerHTML = flowHtml(); }
@@ -2650,7 +2749,8 @@ function exportFlow() {
   var o = FLOW.res, R = S.R; if (!o || o.err || !R) return;
   var f = o.f, ll = INS.ll, feats = [
     { type: 'Feature', properties: { objet: 'point', lon: +ll.lng.toFixed(6), lat: +ll.lat.toFixed(6) }, geometry: { type: 'Point', coordinates: [+ll.lng.toFixed(6), +ll.lat.toFixed(6)] } },
-    { type: 'Feature', properties: { objet: 'bassin versant amont', surface_m2: Math.round(f.area), tronque: f.trunc, maille_m: R.res, mnt: R.dem === 'lidar' ? 'LiDAR HD' : 'RGE ALTI' }, geometry: ringsToMulti(R.G, f.upRings) },
+    { type: 'Feature', properties: { objet: 'bassin versant amont (MFD, part >= 50 %)', surface_m2: Math.round(f.area), aire_contributive_m2: Math.round(f.areaEff), surface_d8_m2: Math.round(f.areaD8), tronque: f.trunc, maille_m: R.res, mnt: R.dem === 'lidar' ? 'LiDAR HD' : 'RGE ALTI' }, geometry: ringsToMulti(R.G, f.upRings) },
+    { type: 'Feature', properties: { objet: 'frange du bassin amont', seuil_part: FLOW.thr, surface_m2: Math.round(f.areaEnv) }, geometry: ringsToMulti(R.G, f.envRings) },
     { type: 'Feature', properties: { objet: 'trajet aval (D8)', longueur_m: Math.round(f.len), arrivee: f.end === 'mer' ? 'littoral' : 'bord de la zone calculée' }, geometry: { type: 'LineString', coordinates: o.path.map(function (p) { return [+p[1].toFixed(6), +p[0].toFixed(6)]; }) } },
     { type: 'Feature', properties: { objet: 'couloir d\u2019incertitude', seuil_flux: FLOW.thr }, geometry: ringsToMulti(R.G, f.corRings) }
   ];
@@ -3211,7 +3311,7 @@ function buildMethod() {
     '<li><b>Parcelles cadastrales</b> (bouton « Parcelles » sur la carte ou onglet Territoires) : cliquez les parcelles à étudier (un second clic les retire), fusionnez-les en un contour, puis lisez la fiche du site : indices moyens et maximaux, facteurs, milieu, pressions à moins de 1 km et enjeux. « Calculer à 25 m sur ce secteur » relance le calcul au plus fin autour de la sélection. Les parcelles viennent de l\u2019API Carto de l\u2019IGN (cadastre).</li></ul></div>' +
     '<div class="card"><h2>Relief : LiDAR HD</h2><p>Le relief vient par défaut du <b>MNT LiDAR HD</b> de l\u2019IGN (pas de 0,5 m, au moins 10 impulsions au m²), lu sur la Géoplateforme et complété par le RGE ALTI® dans les zones confidentielles (ZICAD) où le LiDAR n\u2019est pas diffusé. Le trait de côte reste celui du RGE ALTI, car le LiDAR décrit aussi l\u2019estran. Comparé au RGE ALTI (en grande partie photogrammétrique au pas de 5 m dans la Manche), le LiDAR est nettement moins bruité et restitue les fossés, talus et chemins creux qui orientent le ruissellement dans le bocage et les marais. Le gain est modeste à 50–100 m (pentes et hauteurs au-dessus du drain un peu plus justes) et devient décisif aux mailles « site » de 10 et 5 m.</p>' +
     '<p>Aux mailles de 10 et 5 m, le réseau hydrographique vient de la <b>BD TOPO</b> (tronçons, buses comprises) au lieu de la BD CARTO, et il est « gravé » de 2 m dans le relief (dès 25 m) pour que l\u2019eau passe sous les remblais routiers comme dans la réalité. Les sols (1/250 000), l\u2019hydrogéologie et l\u2019occupation du sol (1/100 000) gardent leur échelle d\u2019origine : la maille fine affine surtout le relief et les écoulements.</p></div>' +
-    '<div class="card"><h2>Bassin versant amont et trajet aval</h2><p>Un clic calcule, sur le relief comblé et les directions d\u2019écoulement du calcul en cours : le <b>bassin versant amont</b> (toutes les mailles qui s\u2019écoulent vers le point), le <b>trajet aval le plus probable</b> (plus forte pente, D8) jusqu\u2019au cours d\u2019eau puis au littoral, et un <b>couloir d\u2019incertitude</b>. Le couloir réunit les mailles qui reçoivent au moins 1 % du flux (réglable : 5 %, 1 %, 0,1 %) quand l\u2019écoulement se répartit entre toutes les pentes descendantes (méthode de Freeman), plus une maille de part et d\u2019autre du trajet ; une fois dans un cours d\u2019eau cartographié, l\u2019écoulement suit le lit. Un point cliqué à moins de 25 m (ou d\u2019une maille) d\u2019un cours d\u2019eau cartographié est recalé sur la maille la plus drainante du voisinage, c\u2019est-à-dire le talweg réel du MNT (le tracé BD TOPO peut s\u2019en écarter de quelques mètres) ; un bouton permet de garder le point exact. Depuis un versant, un bouton trace le bassin du cours d\u2019eau au point où l\u2019écoulement le rejoint. Si le bassin touche le bord de la zone calculée, sa surface est un minimum. L\u2019inspecteur indique aussi les installations classées et stations d\u2019épuration du bassin amont, et les périmètres, aires d\u2019alimentation et baignades traversés à l\u2019aval. Le tout s\u2019exporte en GeoJSON.</p><p>Limites : drainage agricole, fossés non cartographiés et ouvrages sont ignorés au-delà de ce que montre le relief ; les eaux souterraines ne suivent pas forcément les bassins topographiques (cas du socle fracturé et des calcaires).</p></div>' +
+    '<div class="card"><h2>Bassin versant amont et trajet aval</h2><p>Le relief est d\u2019abord comblé : toutes les cuvettes fermées (minima locaux) sont remplies jusqu\u2019à leur point de débordement, avec une très légère pente qui conduit l\u2019eau vers la sortie (algorithme Priority-Flood + ε, Barnes et al., 2014). Un clic calcule ensuite : le <b>bassin versant amont</b> en écoulement multidirectionnel (chaque maille partage son eau entre toutes ses voisines plus basses, méthode de Freeman, et suit le lit une fois dans un cours d\u2019eau cartographié). Pour chaque maille reliée au point par un chemin descendant, l\u2019outil calcule la part de son ruissellement qui atteint le point ; les mailles sont traitées dans l\u2019ordre d\u2019un tri topologique de Kahn (une maille n\u2019est calculée qu\u2019une fois toutes ses mailles réceptrices calculées). Le bassin réunit les mailles dont au moins la moitié du ruissellement atteint le point ; la frange, celles dont au moins 1 % l\u2019atteint ; l\u2019aire contributive est la somme des surfaces pondérées par ces parts (la surface en direction unique D8 est donnée pour comparaison). Puis le <b>trajet aval le plus probable</b> (plus forte pente, D8) jusqu\u2019au cours d\u2019eau puis au littoral, et un <b>couloir d\u2019incertitude</b>. Le couloir réunit les mailles qui reçoivent au moins 1 % du flux (réglable : 5 %, 1 %, 0,1 %) quand l\u2019écoulement se répartit entre toutes les pentes descendantes (méthode de Freeman), plus une maille de part et d\u2019autre du trajet ; une fois dans un cours d\u2019eau cartographié, l\u2019écoulement suit le lit. Un point cliqué à moins de 25 m (ou d\u2019une maille) d\u2019un cours d\u2019eau cartographié est recalé sur la maille la plus drainante du voisinage, c\u2019est-à-dire le talweg réel du MNT (le tracé BD TOPO peut s\u2019en écarter de quelques mètres) ; un bouton permet de garder le point exact. Depuis un versant, un bouton trace le bassin du cours d\u2019eau au point où l\u2019écoulement le rejoint. Si le bassin touche le bord de la zone calculée, sa surface est un minimum. L\u2019inspecteur indique aussi les installations classées et stations d\u2019épuration du bassin amont, avec la part de leur ruissellement qui atteint le point, et les périmètres, aires d\u2019alimentation et baignades traversés à l\u2019aval. Le tout s\u2019exporte en GeoJSON.</p><p>Limites : drainage agricole, fossés non cartographiés et ouvrages sont ignorés au-delà de ce que montre le relief ; les eaux souterraines ne suivent pas forcément les bassins topographiques (cas du socle fracturé et des calcaires).</p></div>' +
     '<div class="card"><h2>Maille et emprise</h2><p>La Manche entière se calcule jusqu\u2019à 50 m sur ordinateur (75 m sur téléphone). Les mailles de 25, 10 et 5 m portent sur la vue actuelle : une marge (2,5 km, ou 1 km à 10 et 5 m) est calculée autour de la vue pour ne pas couper les écoulements, puis retirée. Si la vue est trop étendue pour la maille choisie, le calcul est réduit à un rectangle au centre de la vue (cadre pointillé). L\u2019estimation sous le choix de la maille indique la taille du calcul avant de le lancer.</p></div>' +
     '<div class="card"><h2>Eaux souterraines</h2><p>Méthode inspirée des cartographies de vulnérabilité intrinsèque du BRGM (guide de délimitation des aires d\u2019alimentation de captages et de leur vulnérabilité) : infiltration (IDPR), épaisseur de zone non saturée, sol, nature de l\u2019aquifère, pente.</p>' + critTbl('ESO') + '</div>' +
     '<div class="card"><h2>Eaux superficielles</h2><p>Approche par transfert de surface : ruissellement (IDPR), pente, proximité du réseau et du littoral, aptitude du sol au ruissellement, occupation du sol, zones saturées.</p>' + critTbl('ESU') + '</div>' +
