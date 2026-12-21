@@ -201,7 +201,7 @@ table.tt tr{cursor:pointer}
 #parcFiche,#insp .ib{overflow-wrap:anywhere}
 .tog2{font:400 11.5px Verdana,sans-serif;color:var(--ink-dim);margin-left:6px;cursor:pointer}.tog2 input{vertical-align:middle;accent-color:var(--accent)}
 .flg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--ink-dim);margin:0 0 6px}.flg i{display:inline-block;width:16px;height:9px;margin-right:4px;vertical-align:middle;border-radius:2px}
-.gwt{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:4px}.gwt th{text-align:left;font-weight:700;color:var(--ink-dim);padding:2px 3px}.gwt td{padding:2px 3px;border-top:1px solid var(--line,#e5e0d4);vertical-align:middle}.gwt td:first-child{width:46%}.gwt input{width:100%;min-width:0;box-sizing:border-box;font-size:11.5px;padding:3px 4px}table.gwv{margin-top:6px}table.gwv th{font-size:11px;text-align:left;color:var(--ink-dim);font-weight:700}
+.gwt{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:4px}.gwt th{text-align:left;font-weight:700;color:var(--ink-dim);padding:2px 3px}.gwt td{padding:2px 3px;border-top:1px solid var(--line,#e5e0d4);vertical-align:middle}.gwt td:first-child{width:42%}.gwt td:nth-child(2){width:24%}.gwt td:nth-child(3){width:14%}.gwt input::-webkit-inner-spin-button,.gwt input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}.gwt input[type=number]{-moz-appearance:textfield}.gwt input{width:100%;min-width:0;box-sizing:border-box;font-size:11.5px;padding:3px 4px}table.gwv{margin-top:6px}table.gwv th{font-size:11px;text-align:left;color:var(--ink-dim);font-weight:700}
 .flg .lg-up{border:2px dashed #1d4ed8;background:rgba(59,130,246,.12)}.flg .lg-env{border:1px dotted #3b82f6;background:rgba(147,197,253,.3)}.flg .lg-path{height:3px;background:#0b3c7a}.flg .lg-cor{background:rgba(34,211,238,.45);border:1px solid #0e7490}
 .insx h4{margin:12px 0 4px;font-size:13px;font-family:var(--font-heading)}
 #parcFiche{margin-top:10px;border-top:2px solid var(--ink);padding-top:8px;font-size:12.5px}
@@ -2070,24 +2070,24 @@ var SEC_AN = 31557600;
 // Classes lithologiques et valeurs par défaut (K : perméabilité horizontale efficace de la tranche
 // aquifère ; b : épaisseur perméable sous la surface ; p : recharge moyenne).
 var LITHO = [
-  { id: 'schiste', label: 'Socle schisteux (Briovérien, schistes, siltites)', K: 3e-6, b: 20, p: 150,
-    src: 'Altérites argileuses peu perméables ; horizon fissuré 10⁻⁶–10⁻⁴ m/s, porosité 1–5 % (SIGES Bretagne) ; aquifère de 25–35 m en moyenne (BRGM RP-52656) ; transmissivité de quelques m²/j sur micaschiste altéré (Litwin & Harman)' },
-  { id: 'granite', label: 'Socle granitique et gneissique (arènes)', K: 1e-5, b: 25, p: 200,
-    src: 'Arènes ~10⁻⁶ m/s, porosité 7–8 % ; horizon fissuré dense sur 10–15 m (SIGES Normandie, Lachassagne et al. 2015)' },
-  { id: 'gres', label: 'Grès, quartzites et schistes paléozoïques', K: 8e-6, b: 15, p: 180,
-    src: 'Grès armoricain sans altérites, horizon fissuré seul (BRGM RP-52656) ; T 10⁻³ m²/s dans le synclinal de Siouville (SIGES Normandie)' },
-  { id: 'volc', label: 'Roches volcaniques', K: 1e-5, b: 20, p: 180,
-    src: 'Débits élevés des volcanites (Montsurvent, > 30 m³/h) (SIGES Normandie)' },
+  { id: 'schiste', label: 'Socle schisteux (Briovérien, schistes, siltites)', K: 2e-5, b: 30, p: 180,
+    src: 'Calage sur le réseau hydrographique de 24 bassins de socle du Massif armoricain : K effectif 1,0·10⁻⁵ à 1,1·10⁻⁴ m/s, K/R de 1 400 à 19 700, aquifère de 30 m parallèle à la topographie (Abhervé et al., HESS 2023) ; bassin du Canut (Briovérien) : K 1,8·10⁻⁵ m/s pour R 215 mm/an ; horizon fissuré 10⁻⁶–10⁻⁴ m/s (SIGES Bretagne)' },
+  { id: 'granite', label: 'Socle granitique et gneissique (arènes)', K: 3e-5, b: 30, p: 200,
+    src: 'Arènes ~10⁻⁶ m/s, porosité 7–8 %, horizon fissuré dense sur 10–15 m (SIGES Normandie, Lachassagne et al. 2015) ; K effectif de bassin 10⁻⁵–10⁻⁴ m/s sur 30 m (Abhervé et al., HESS 2023)' },
+  { id: 'gres', label: 'Grès, quartzites et schistes paléozoïques', K: 3e-5, b: 30, p: 200,
+    src: 'Grès armoricain sans altérites, horizon fissuré seul (BRGM RP-52656) ; T 10⁻³ m²/s dans le synclinal de Siouville (SIGES Normandie) ; K effectif de bassin 10⁻⁵–10⁻⁴ m/s (Abhervé et al., HESS 2023)' },
+  { id: 'volc', label: 'Roches volcaniques', K: 3e-5, b: 30, p: 200,
+    src: 'Débits élevés des volcanites (Montsurvent, > 30 m³/h) (SIGES Normandie) ; K effectif de socle 10⁻⁵–10⁻⁴ m/s (Abhervé et al., HESS 2023)' },
   { id: 'sables', label: 'Sables et faluns tertiaires (isthme du Cotentin)', K: 1e-4, b: 40, p: 300,
     src: 'T 10⁻³–10⁻¹ m²/s, 70 à 100 m de remplissage (SAGE Douve-Taute : Sainteny, Marchésieux, Saint-Sauveur, Merderet)' },
-  { id: 'calc', label: 'Calcaires, grès et marnes du Trias et du Lias', K: 3e-5, b: 30, p: 250,
-    src: 'Hettangien du Merderet ~18 m, T 10⁻³–10⁻¹ m²/s en vallée (SAGE Douve-Taute)' },
-  { id: 'dune', label: 'Sables dunaires et cordons littoraux', K: 2e-4, b: 15, p: 350,
-    src: 'Sables fins à moyens, nappe libre peu épaisse (valeurs génériques)' },
-  { id: 'alluv', label: 'Alluvions, marais et tourbes', K: 5e-6, b: 8, p: 120,
+  { id: 'calc', label: 'Calcaires, grès et marnes du Trias et du Lias', K: 1e-4, b: 30, p: 250,
+    src: 'Hettangien du Merderet ~18 m, T 10⁻³–10⁻¹ m²/s en vallée (SAGE Douve-Taute) ; K plus élevé que le socle sur les bassins calcaires (Abhervé et al., HESS 2023)' },
+  { id: 'dune', label: 'Sables dunaires et cordons littoraux', K: 5e-4, b: 15, p: 350,
+    src: 'Sables propres fins à moyens, 10⁻⁴–10⁻³ m/s ; nappe libre drainée vers la mer (niveau moyen ~0,5 m NGF)' },
+  { id: 'alluv', label: 'Alluvions, marais et tourbes', K: 1e-5, b: 8, p: 120,
     src: 'Remplissages fins de fond de vallée, nappe sub-affleurante (valeurs génériques)' },
   { id: 'imper', label: 'Formations peu perméables (argiles, marnes)', K: 1e-7, b: 5, p: 60,
-    src: 'Unités imperméables BDLISA (valeurs génériques)' }
+    src: 'Unités imperméables BDLISA : nappe perchée ou sub-affleurante ; les forages qui les traversent captent souvent une nappe captive plus profonde (valeurs génériques)' }
 ];
 var LITHO_IX = {}; LITHO.forEach(function (c, k) { LITHO_IX[c.id] = k; });
 var GW = { on: store('gwOn') !== false, P: store('gwP') || {} };
@@ -2164,6 +2164,7 @@ function gwAt(R, i) {
   return { cls: c, K: q.K * af, b: q.b, p: q.p, depth: d, drain: s === 255, sat: s > 0 && s < 255, qs: s > 0 && s < 255 ? s / 254 : 0, hi: hi,
     alt: R.altIdx && R.altIdx[i] >= 0 && k <= LITHO_IX.volc ? alterLabel(R.altF[R.altIdx[i]]) : '' };
 }
+function fmtSci(k) { return k.toExponential(1).replace('.0e', 'e').replace('e+', 'e'); }
 function fmtK(k) { var e = Math.floor(Math.log10(k)), m = k / Math.pow(10, e); return (Math.abs(m - 1) < 0.05 ? '' : fmtNum(m, 1) + '·') + '10<sup>' + e + '</sup> m/s'; }
 function hiText(hi) { return hi !== hi ? '' : hi >= 1 ? 'nappe calquée sur le relief : hypothèse du modèle respectée' : hi >= 0.3 ? 'nappe en partie indépendante du relief : modèle approché' : 'nappe guidée par l\u2019aquifère plus que par le relief : ligne de partage souterraine possiblement décalée'; }
 function gwHtml(R, i) {
@@ -2226,7 +2227,7 @@ function piezoStats(list) {
 function gwTableHtml() {
   return '<table class="gwt"><thead><tr><th>Lithologie</th><th>K (m/s)</th><th>b (m)</th><th>Recharge (mm/an)</th></tr></thead><tbody>' + LITHO.map(function (c, k) {
     var q = gwPar(k);
-    return '<tr title="' + esc(c.src) + '"><td>' + esc(c.label) + '</td><td><input type="number" data-gw="' + c.id + '" data-f="K" value="' + q.K + '" step="any" min="1e-9" max="1e-2"></td>' +
+    return '<tr title="' + esc(c.src) + '"><td>' + esc(c.label) + '</td><td><input type="text" inputmode="decimal" spellcheck="false" data-gw="' + c.id + '" data-f="K" value="' + fmtSci(q.K) + '" aria-label="K ' + esc(c.label) + '"></td>' +
       '<td><input type="number" data-gw="' + c.id + '" data-f="b" value="' + q.b + '" step="1" min="1" max="200"></td><td><input type="number" data-gw="' + c.id + '" data-f="p" value="' + q.p + '" step="10" min="0" max="800"></td></tr>';
   }).join('') + '</tbody></table>';
 }
@@ -2243,7 +2244,7 @@ function gwStatHtml(R) {
     h += '<table class="cr gwv"><tr><th></th><th>Nappe modélisée</th><th>Hauteur au-dessus du drain</th></tr>' + t(P.stats.shallow, 'Ouvrages ≤ 30 m') + t(P.stats.all, 'Tous les ouvrages') + '</table>';
     h += '<p class="hint">Écart médian absolu entre la profondeur modélisée et la profondeur médiane mesurée (10 dernières années, ou toute la chronique pour les ouvrages anciens) ; ρ : corrélation de rang de Spearman. Biais moyen du modèle : ' + (P.stats.all.bias >= 0 ? '+' : '') + fmtNum(P.stats.all.bias, 1) + ' m. Les forages profonds captent souvent une nappe captive : seuls les ouvrages ≤ 30 m représentent bien la nappe libre.</p>';
     h += '<details><summary class="hint" style="cursor:pointer">Détail par ouvrage</summary><table class="cr gwv">' + P.list.slice().sort(function (a, b) { return Math.abs(b.mod - b.obs) - Math.abs(a.mod - a.obs); }).map(function (q) {
-      return '<tr><td>' + esc(q.nom || q.code) + '<br><small>' + esc(q.code) + (q.prof != null ? ' · ' + fmtNum(q.prof, 0) + ' m' : '') + ' · ' + esc(q.cls) + '</small></td><td>mesurée ' + fmtNum(q.obs, 1) + ' m<br>modèle ' + fmtNum(q.mod, 1) + ' m</td></tr>';
+      return '<tr><td>' + esc(q.nom || q.code) + '<br><small>' + esc(q.code) + (q.prof != null ? ' · ' + fmtNum(q.prof, 0) + ' m' : '') + ' · ' + esc(q.cls) + '</small></td><td>mesurée ' + fmtNum(q.obs, 1) + ' m<br>modèle ' + fmtNum(q.mod, 1) + ' m<br><small>drain ' + fmtNum(q.hand, 1) + ' m</small></td></tr>';
     }).join('') + '</table></details>';
   }
   return h;
@@ -2274,7 +2275,10 @@ function initNappe() {
   $('gwOn').addEventListener('change', function () { GW.on = this.checked; store('gwOn', GW.on); var R = S.R; if (R) { R.scores = {}; R.idx = null; R.means = null; R.fac = null; R.brk = null; } gwUpdateCard(); buildCritList(); renderResult(); });
   tb.addEventListener('change', function (e) {
     var t = e.target; if (!t.dataset.gw) return;
-    var v = +t.value; if (!(v > 0) && t.dataset.f !== 'p') return;
+    var v = parseFloat(String(t.value).replace(',', '.').replace(/\s/g, ''));
+    if (!(v >= 0) || (!(v > 0) && t.dataset.f !== 'p')) { toast('Valeur non reconnue'); return; }
+    if (t.dataset.f === 'K' && (v < 1e-9 || v > 1e-2)) { toast('K doit être compris entre 1e-9 et 1e-2 m/s'); return; }
+    if (t.dataset.f === 'K') t.value = fmtSci(v);
     (GW.P[t.dataset.gw] = GW.P[t.dataset.gw] || {})[t.dataset.f] = v; store('gwP', GW.P); gwRecompute();
   });
   $('gwReset').addEventListener('click', function () { GW.P = {}; store('gwP', GW.P); tb.innerHTML = gwTableHtml(); gwRecompute(); });
