@@ -616,11 +616,12 @@ principal si le navigateur refuse le worker).
   eaux, sol, occupation du sol (CLC 2018), zones saturées (TWI + zones
   humides probables OFB). Poids et barèmes modifiables dans l'outil.
 - **Pressions** : STEU (Sandre), ICPE (Géorisques, pondérées par régime,
-  Seveso, IED, élevage, carrière), pression diffuse (CLC). **Enjeux** :
-  PPE (export Cart'Eaux déjà utilisé par le site), AAC et leurs captages
-  (Sandre), baignades, littoral.
-- **Sorties** : vulnérabilité intrinsèque, pressions, enjeux, synthèse
-  (les enjeux peuvent être exclus de la synthèse) ; classement et fiches
+  Seveso, IED, élevage, carrière), pression diffuse (CLC).
+- **Enjeux de protection** (consultation seulement, aucun poids dans les
+  notes) : PPE (export Cart'Eaux déjà utilisé par le site), AAC et leurs
+  captages (Sandre), baignades, littoral.
+- **Sorties** : vulnérabilité intrinsèque, pressions, synthèse (70 / 30,
+  réglable) ; classement et fiches
   par EPCI, commune ou bassin versant ; exports GeoTIFF, CSV et GeoJSON.
 - **Inspecteur** : un clic n'importe où ouvre la fiche du point (panneau à
   droite, feuille du bas sur mobile) ; tous les objets ponctuels sous le
@@ -661,11 +662,15 @@ principal si le navigateur refuse le worker).
   Gauvain 2022, Abhervé et al. 2023). Volumes finis à 4 voisins, relaxation
   projetée multi-échelle ; à 2 cm près (médiane) de la solution convergée. K, b, recharge et
   porosité par lithologie (BDLISA + altérites) ; dunes calées sur
-  Agon-Coutainville ; bouton de calage de K sur le réseau (Dso = Dos,
-  retenu si l'écart est ≤ 3 mailles). Contrôle Hub'Eau en cote NGF :
-  29 ouvrages ≤ 30 m, écart médian 0,8 m, ρ 0,87 (hauteur au-dessus du
-  drain : 3,6 m, ρ 0,75). Sert par défaut à la zone non saturée ESO et aux
-  zones saturées ESU.
+  Agon-Coutainville. Calage local de K sur les cours d'eau (commande
+  `localCalib`, Dso = Dos par secteur de ~1,5 km, K seulement réduit, plancher
+  5·10⁻⁶ m/s) : facteur précalculé à 75 m, intégré à la page (`data-kcal`,
+  grille 160 × 242 de 0,008° × 0,0055° depuis -1,98 / 49,76, un caractère
+  base64url par maille = ln M de ln 0,2 à 0). À refaire si les K par défaut
+  changent. Contrôle Hub'Eau en cote NGF (non utilisé par le calage) :
+  29 ouvrages ≤ 30 m, écart médian 0,7 m, ρ 0,88 (hauteur au-dessus du
+  drain : 3,6 m, ρ 0,75) ; réseau retrouvé 86 %, têtes 82 %. Sert par défaut
+  à la zone non saturée ESO et aux zones saturées ESU.
 - **Trajet souterrain** (`particles.js`, commande `track` du worker) : 2 000
   particules en marche aléatoire dans la nappe modélisée, vers l'aval
   (résurgences, cours d'eau, temps de séjour) ou l'amont (zone
@@ -680,7 +685,7 @@ principal si le navigateur refuse le worker).
   réduction automatique au centre si la vue est trop grande.
 - **Limites** : PPI/PPR Cart'Eaux réservés aux comptes ARS ; la BNPE ne
   localise que 2 ouvrages AEP sur 1 306 plus finement qu'au centroïde
-  communal dans la Manche (affichés, non comptés dans les enjeux) ; les
+  communal dans la Manche (affichés à titre indicatif) ; les
   couches BRGM (géologie, IDPR officiel, altérites) sont affichées en WMS.
 
 Test sur données réelles (décembre 2026) : département entier à 100 m
