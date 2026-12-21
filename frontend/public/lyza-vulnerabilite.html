@@ -2351,6 +2351,7 @@ function parcStop() {
   PARC.on = false;
   $('parcBtn').textContent = 'Sélectionner des parcelles'; $('parcBtn').classList.remove('on'); if ($('parcCtl')) $('parcCtl').classList.remove('on');
   map.getContainer().classList.remove('sel-parc');
+  if ($('hov')) $('hov').hidden = true;
 }
 function parcClick(ll) {
   var k = -1;
