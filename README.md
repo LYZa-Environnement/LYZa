@@ -594,6 +594,42 @@ curseur, puis déplacement de la carte, puis zoom, puis un second
 déplacement — la ligne de séparation reste alignée avec le curseur à
 chaque étape.
 
+## LYZa Vulnérabilité — `frontend/public/lyza-vulnerabilite.html`
+
+Outil cartographique autonome (même famille que LYZa Cartes et LYZa
+Maillage, bouton « LYZa Vulnérabilité » du menu) pour évaluer, à l'échelle
+du département de la Manche, la vulnérabilité des **eaux souterraines
+(ESO)** ou des **eaux superficielles (ESU)**. Tout tourne dans le
+navigateur : données publiques lues en direct, cache IndexedDB de 30 jours,
+calculs lourds dans un Web Worker (repli automatique sur le thread
+principal si le navigateur refuse le worker).
+
+- **Grille** en EPSG:3857 (100 / 75 / 50 / 25 m), département entier ou
+  vue courante ; MNT RGE ALTI lu en `image/x-bil` sur le WMS-R de la
+  Géoplateforme.
+- **Relief** : comblement des dépressions (Priority-Flood), écoulements
+  D8, aires drainées, pente (Horn), IDPR recalculé (talwegs théoriques /
+  réseau BD CARTO, lissé ~750 m), hauteur au-dessus du drain (HAND) comme
+  indicateur de zone non saturée, indice d'humidité (TWI).
+- **Critères** ESO : IDPR, zone non saturée, sol (INRAE), aquifère
+  affleurant (BDLISA), pente. ESU : ruissellement, pente, proximité des
+  eaux, sol, occupation du sol (CLC 2018), zones saturées (TWI + zones
+  humides probables OFB). Poids et barèmes modifiables dans l'outil.
+- **Pressions** : STEU (Sandre), ICPE (Géorisques, pondérées par régime,
+  Seveso, IED, élevage, carrière), pression diffuse (CLC). **Enjeux** :
+  PPE (export Cart'Eaux déjà utilisé par le site), AAC et leurs captages
+  (Sandre), baignades, littoral.
+- **Sorties** : vulnérabilité intrinsèque, pressions, enjeux, synthèse ;
+  inspecteur au clic ; classement et fiches par EPCI, commune ou bassin
+  versant ; exports GeoTIFF, CSV et GeoJSON.
+- **Limites** : PPI/PPR Cart'Eaux réservés aux comptes ARS ; la BNPE ne
+  localise que 2 ouvrages AEP sur 1 306 plus finement qu'au centroïde
+  communal dans la Manche (affichés, non comptés dans les enjeux) ; les
+  couches BRGM (géologie, IDPR officiel, altérites) sont affichées en WMS.
+
+Test sur données réelles (décembre 2026) : département entier à 100 m
+calculé en ~22 s.
+
 ## Actualités — `/actualites` (`frontend/src/pages/Blog.tsx`, `frontend/src/content/blog.ts`)
 
 Page de veille réglementaire et environnementale : une liste de notes

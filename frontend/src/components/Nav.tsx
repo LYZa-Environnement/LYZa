@@ -6,12 +6,13 @@ const pages = [
   { to: '/sources', label: 'Méthode & sources' },
 ]
 
-// The two map tools are separate pages, not routes: they get buttons rather
+// The map tools are separate pages, not routes: they get buttons rather
 // than nav links, because that is how they are reached — one click from the
 // top of the home page, whatever you were doing.
 const outils = [
   { href: `${import.meta.env.BASE_URL}lyza-cartes.html`, label: 'LYZa Cartes', titre: 'Carte interactive des données publiques' },
   { href: `${import.meta.env.BASE_URL}lyza-maillage.html`, label: 'LYZa Maillage', titre: "Maillage d'investigation sur parcelles" },
+  { href: `${import.meta.env.BASE_URL}lyza-vulnerabilite.html`, label: 'LYZa Vulnérabilité', titre: 'Vulnérabilité des eaux souterraines et superficielles de la Manche' },
 ]
 
 const linkStyle = { textDecoration: 'none', fontSize: '0.92rem' } as const
