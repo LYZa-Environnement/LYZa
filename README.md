@@ -644,7 +644,11 @@ principal si le navigateur refuse le worker).
   topologique du Priority-Flood), trajet aval D8 et couloir d'incertitude
   (écoulement multidirectionnel de Freeman, seuil 5 / 1 / 0,1 % du flux,
   canalisé dans le réseau), contours tracés sur les bords des pixels ; état
-  hydrologique gardé dans le worker ; export GeoJSON.
+  hydrologique gardé dans le worker ; export GeoJSON. Un clic à moins de
+  25 m d'un tronçon cartographié est recalé sur la maille la plus drainante
+  du voisinage (talweg réel du MNT, le tracé BD TOPO pouvant s'en écarter) ;
+  depuis un versant, un bouton trace le bassin du cours d'eau au point de
+  jonction.
 - **Mailles** : budget de pixels selon l'appareil (6,4 M sur ordinateur,
   2,6 M sur téléphone) ; Manche entière jusqu'à 50 m ; 25 m sur la vue
   actuelle, avec 2,5 km de marge calculée pour les écoulements et
