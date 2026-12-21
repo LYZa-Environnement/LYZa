@@ -323,6 +323,7 @@ table.tt tr{cursor:pointer}
             <div id="gwTbl"></div>
             <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap">
               <button class="btn ghost" id="gwReset">Valeurs de la bibliographie</button>
+              <button class="btn ghost" id="gwCalib" disabled>Caler sur les cours d'eau</button>
               <button class="btn ghost" id="gwCheck" disabled>Contrôler avec les piézomètres</button>
             </div>
             <div id="gwStat"></div>
@@ -843,66 +844,147 @@ function mfdReset(U) {
   for (var k = 0; k < U.nS; k++) { var c = U.list[k]; U.inS[c] = 0; U.pend[c] = 0; U.F[c] = 0; }
 }
 
-// --- Nappe simplifiée : régime permanent de Dupuit-Forchheimer le long des lignes d'écoulement ---------
-// (esprit du GroundwaterDupuitPercolator de Litwin et al., 2020, résolu en régime permanent)
-// 1. flux de recharge accumulé vers l'aval en écoulement multidirectionnel : Q (m³/s) ;
-// 2. de l'aval (cours d'eau, mer : nappe à la surface) vers l'amont, épaisseur saturée h telle que
-//    q = K·h·(W − W_aval)/Δl avec W = z − b + h (substratum parallèle au relief, à b sous la surface),
-//    résolue implicitement (racine positive d'un trinôme, inconditionnellement stable) ;
-//    si h atteint b, la nappe affleure : la part de q que l'aquifère ne peut transmettre ressort (Q*).
+// --- Nappe libre 2D, régime permanent, hypothèse de Dupuit ----------------------------------------------
+// div(K·h·grad W) + p = débordement, h = W − (z − b), z − b ≤ W ≤ z : aquifère d'épaisseur b parallèle au
+// relief, eau qui ressort partout où la nappe atteint le sol (même schéma que les modèles MODFLOW + DRAIN de
+// Rennes : Gauvain 2022, Abhervé et al. 2023). Volumes finis à 4 voisins, épaisseur saturée prise à l'amont,
+// moyenne harmonique de K ; relaxation non linéaire projetée, des mailles grossières vers les fines.
+function relaxGW(g, W, maxIt, tol, om) {
+  var w = g.w, h = g.h, z = g.z, K = g.K, B = g.B, RA = g.RA, fix = g.fix, it, x, y, mx = 0, tot = 0; for (x = 0; x < w * h; x++) if (!fix[x]) tot += RA[x];
+  for (it = 0; it < maxIt; it++) {
+    mx = 0; var fw = !(it & 1);   // mx : part de la recharge dont le bilan n'est pas encore équilibré
+    for (var yy = 0; yy < h; yy++) {
+      y = fw ? yy : h - 1 - yy;
+      for (var xx = 0; xx < w; xx++) {
+        x = fw ? xx : w - 1 - xx; var c = y * w + x; if (fix[c]) continue;
+        var kc = K[c], zc = z[c], zb = zc - B[c], u = W[c], u0 = u;
+        for (var nt = 0; nt < 2; nt++) {
+          var f = RA[c], df = 1e-20;
+          for (var d = 0; d < 4; d++) {
+            var n;
+            if (d === 0) { if (x === 0) continue; n = c - 1; } else if (d === 1) { if (x === w - 1) continue; n = c + 1; } else if (d === 2) { if (y === 0) continue; n = c - w; } else { if (y === h - 1) continue; n = c + w; }
+            if (fix[n] === 9) continue;
+            var kn = K[n], kh = 2 * kc * kn / (kc + kn), dw = W[n] - u;
+            if (dw > 0) { var hn = W[n] - z[n] + B[n]; if (hn < 0) hn = 0; f += kh * hn * dw; df += kh * hn; }
+            else { var hu = u - zb; f += kh * hu * dw; df += kh * (hu - dw); }
+          }
+          if (nt === 0 && !(u >= zc && f > 0)) mx += f < 0 ? -f : f;
+          u += f / df; if (u < zb + 1e-3) u = zb + 1e-3; if (u > zc) u = zc;
+        }
+        u = u0 + om * (u - u0); if (u < zb + 1e-3) u = zb + 1e-3; if (u > zc) u = zc;
+        W[c] = u;
+      }
+    }
+    mx /= tot || 1; if (mx < tol) { it++; break; }
+  }
+  return { it: it, mx: mx };
+}
+function coarsenGW(g) {
+  var w = (g.w + 1) >> 1, h = (g.h + 1) >> 1, N = w * h, o = { w: w, h: h, z: new Float32Array(N), K: new Float32Array(N), B: new Float32Array(N), RA: new Float32Array(N), fix: new Uint8Array(N), wf: new Float32Array(N) };
+  for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+    var n = 0, nf = 0, sz = 0, sk = 0, sb = 0, sr = 0, sw = 0;
+    for (var j = 0; j < 2; j++) for (var i = 0; i < 2; i++) {
+      var xx = 2 * x + i, yy = 2 * y + j; if (xx >= g.w || yy >= g.h) continue; var c = yy * g.w + xx;
+      if (g.fix[c] === 9) continue; n++; sz += g.z[c]; sk += Math.log(g.K[c]); sb += g.B[c]; sr += g.RA[c]; if (g.fix[c]) { nf++; sw += g.wf[c]; }
+    }
+    var q = y * w + x; if (!n) { o.fix[q] = 9; continue; }
+    o.z[q] = sz / n; o.K[q] = Math.exp(sk / n); o.B[q] = sb / n; o.RA[q] = sr; if (nf * 2 >= n) { o.fix[q] = 1; o.wf[q] = sw / nf; }
+  }
+  return o;
+}
+function solveGW(g, W0, msg) {
+  var info;
+  if (W0) { info = relaxGW(g, W0, msg.maxIt || 250, msg.tol || 0.01, 1.8); return { W: W0, it: info.it, mx: info.mx }; }
+  var L = [g]; while (Math.min(L[L.length - 1].w, L[L.length - 1].h) > 48 && L.length < 8) L.push(coarsenGW(L[L.length - 1]));
+  var W = null, prev = null;
+  for (var l = L.length - 1; l >= 0; l--) {
+    var q = L[l], N = q.w * q.h, U = new Float64Array(N);
+    for (var y = 0; y < q.h; y++) for (var x = 0; x < q.w; x++) {
+      var c = y * q.w + x; if (q.fix[c]) { U[c] = q.wf[c]; continue; }
+      var v = q.z[c] - 0.3 * q.B[c];
+      if (prev) { // interpolation bilinéaire de la charge
+        var gx = (x - 0.5) / 2, gy = (y - 0.5) / 2, x0 = Math.floor(gx), y0 = Math.floor(gy), s = 0, sw = 0;
+        for (var j = 0; j < 2; j++) for (var i = 0; i < 2; i++) { var a = x0 + i, b = y0 + j; if (a < 0 || b < 0 || a >= prev.w || b >= prev.h) continue; var m = b * prev.w + a; if (prev.fix[m] === 9) continue; var t = (1 - Math.abs(gx - a)) * (1 - Math.abs(gy - b)); s += t * W[m]; sw += t; }
+        if (sw > 0) v = s / sw;
+      }
+      U[c] = Math.min(q.z[c], Math.max(q.z[c] - q.B[c] + 1e-3, v));
+    }
+    info = relaxGW(q, U, l === 0 ? (msg.maxIt || 250) : 300, l === 0 ? (msg.tol || 0.015) : 0.003, 1.8);
+    W = U; prev = q;
+  }
+  return { W: W, it: info.it, mx: info.mx };
+}
+function gridGW(msg) {
+  var w = HY.w, h = HY.h, N = HY.N, res = HY.res, z = msg.z, SEA = msg.sea != null ? msg.sea : 0.48, c, x, y, j;
+  var g = { w: w, h: h, z: z, K: msg.K, B: msg.b, RA: new Float32Array(N), fix: new Uint8Array(N), wf: new Float32Array(N) };
+  for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+    c = y * w + x; if (!(HY.zf[c] === HY.zf[c]) || !(z[c] === z[c])) { g.fix[c] = 9; continue; }
+    if (!(g.K[c] > 0)) g.K[c] = 1e-9; if (!(g.B[c] > 0)) g.B[c] = 1;
+    g.RA[c] = msg.p[c] * res[y] * res[y];
+  }
+  // littoral et terrains sous le niveau moyen de la mer : charge imposée
+  for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+    c = y * w + x; if (g.fix[c] === 9) continue; var coast = z[c] <= SEA;
+    for (j = 0; j < 8 && !coast; j++) { var nx = x + MDX[j], ny = y + MDY[j]; if (nx >= 0 && ny >= 0 && nx < w && ny < h && g.fix[ny * w + nx] === 9) coast = true; }
+    if (coast) { g.fix[c] = 1; g.wf[c] = Math.min(z[c], SEA); }
+  }
+  return g;
+}
+// flux (m³/s) qui sort de c vers sa voisine n (0 si la charge de n est plus haute)
+function fluxGW(g, c, n) {
+  if (g.fix[n] === 9 || g.fix[c] === 9 || g.fix[c]) return 0; var dw = g.W[c] - g.W[n]; if (!(dw > 0)) return 0;
+  return 2 * g.K[c] * g.K[n] / (g.K[c] + g.K[n]) * Math.max(0, g.W[c] - g.z[c] + g.B[c]) * dw;
+}
+var NB4X = [-1, 1, 0, 0], NB4Y = [0, 0, -1, 1];
+function balanceGW(g) {
+  var w = g.w, h = g.h, N = w * h, Qt = new Float32Array(N), Qo = new Float32Array(N), c, x, y, d, err = 0, rech = 0;
+  for (c = 0; c < N; c++) if (g.fix[c] !== 9) Qt[c] = g.RA[c];
+  for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+    c = y * w + x; if (g.fix[c]) continue;
+    for (d = 0; d < 4; d++) { var nx = x + NB4X[d], ny = y + NB4Y[d]; if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue; var n = ny * w + nx, f = fluxGW(g, c, n); if (f > 0) { Qo[c] += f; Qt[n] += f; } }
+  }
+  for (c = 0; c < N; c++) {
+    if (g.fix[c]) continue; rech += g.RA[c]; var e = Qt[c] - Qo[c];
+    if (g.W[c] < g.z[c] - 1e-3 || e < 0) { err += Math.abs(e); Qo[c] = Qt[c]; }   // pas de débordement : le résidu numérique est absorbé
+  }
+  g.Qt = Qt; g.Qo = Qo; return rech > 0 ? err / rech : 0;
+}
 function nappe(msg) {
   if (!HY || HY.id !== msg.runId) throw new Error('stale');
-  var w = HY.w, N = HY.N, rec = HY.rec, order = HY.order, no = HY.no, river = HY.river, res = HY.res;
-  var z = msg.z, K = msg.K, B = msg.b, P = msg.p, SEA = msg.sea != null ? msg.sea : 0.5, k, c, j, cnt, nb = new Int32Array(8), wt = new Float64Array(8);
-  var Q = new Float32Array(N);
-  for (k = 0; k < no; k++) { c = order[k]; var r0 = res[(c - c % w) / w]; Q[c] = P[c] * r0 * r0; }
-  for (k = no - 1; k >= 0; k--) { c = order[k]; cnt = mfdRecv(c, nb, wt); for (j = 0; j < cnt; j++) Q[nb[j]] += Q[c] * wt[j]; }
-  var W = new Float32Array(N), dep = new Float32Array(N).fill(NaN), sat = new Uint8Array(N), ex = new Uint8Array(N);
-  var nDrain = 0, nSat = 0;
-  for (k = 0; k < no; k++) {
-    c = order[k]; var zc = z[c];
-    if (!(zc === zc)) { W[c] = NaN; continue; }
-    var d = rec[c], cx = c % w, cy = (c - cx) / w;
-    if (river[c] || !(d >= 0 && W[d] === W[d])) {
-      // exutoire : cours d'eau (nappe au niveau du lit), littoral (nappe au niveau moyen de la mer), bord de grille
-      var coast = false;
-      if (!river[c]) for (j = 0; j < 8 && !coast; j++) { var nx = cx + MDX[j], ny = cy + MDY[j]; if (nx >= 0 && ny >= 0 && nx < w && ny < HY.h && !(z[ny * w + nx] === z[ny * w + nx])) coast = true; }
-      W[c] = coast ? Math.min(zc, SEA) : zc; dep[c] = zc - W[c];
-      sat[c] = dep[c] <= 0 ? 255 : 0; nDrain++; ex[c] = river[c] ? 1 : coast ? 2 : 3; continue;
-    }
-    var ddx = d % w - cx, ddy = (d - d % w) / w - cy, dl = res[cy] * Math.sqrt(ddx * ddx + ddy * ddy);
-    var q = Q[c] / res[cy], Kc = K[c] > 0 ? K[c] : 1e-9, bc = B[c] > 0 ? B[c] : 1, zb = zc - bc, bq = zb - W[d];
-    var hc = (-bq + Math.sqrt(bq * bq + 4 * q * dl / Kc)) / 2;
-    if (hc >= bc) {
-      W[c] = zc; dep[c] = 0; nSat++;
-      var cap = Kc * bc * Math.max(0, zc - W[d]) / dl, qs = q > 0 ? 1 - cap / q : 0;
-      sat[c] = Math.max(1, Math.min(254, Math.round(254 * (qs < 0 ? 0 : qs))));
-    } else { W[c] = zb + hc; dep[c] = bc - hc; }
+  var g = gridGW(msg), N = HY.N, S = solveGW(g, null, msg), c; g.W = S.W;
+  var err = balanceGW(g), dep = new Float32Array(N).fill(NaN), sat = new Uint8Array(N), ex = new Uint8Array(N), Hs = new Float32Array(N), nSat = 0, nDrain = 0;
+  for (c = 0; c < N; c++) {
+    if (g.fix[c] === 9) continue;
+    dep[c] = Math.max(0, g.z[c] - g.W[c]); Hs[c] = Math.max(0.05, g.B[c] - dep[c]);
+    if (g.fix[c]) { ex[c] = 2; if (dep[c] <= 0) sat[c] = 255; nDrain++; continue; }
+    var e = g.Qt[c] - g.Qo[c];
+    if (e > 0) { nSat++; if (HY.river[c]) { sat[c] = 255; nDrain++; } else sat[c] = Math.max(1, Math.min(254, Math.round(254 * e / g.Qt[c]))); }
   }
-  Q = null;
-  // 3. Bilan de masse pour le suivi de particules (de l'amont vers l'aval) : flux entrant + recharge = Qt ;
-  //    dans une maille où la nappe affleure, ce que l'aquifère ne peut transmettre (au-delà de K·b·gradient)
-  //    ressort ; le reste (Qo) est partagé entre les mailles aval comme le flux de recharge.
-  var Qt = new Float32Array(N), Qo = new Float32Array(N), Hs = new Float32Array(N);
-  for (k = no - 1; k >= 0; k--) {
-    c = order[k]; var zc2 = z[c]; if (!(zc2 === zc2)) continue;
-    var cy2 = (c - c % w) / w, a2 = res[cy2] * res[cy2], tot = Qt[c] + P[c] * a2;
-    Qt[c] = tot;
-    if (ex[c]) { Qo[c] = 0; continue; }
-    var bc2 = B[c] > 0 ? B[c] : 1, d2 = rec[c], out = tot;
-    Hs[c] = Math.max(0.05, bc2 - dep[c]);
-    if (sat[c] > 0 && sat[c] < 255 && d2 >= 0) {
-      var dx2 = d2 % w - c % w, dy2 = (d2 - d2 % w) / w - cy2, dl2 = res[cy2] * Math.sqrt(dx2 * dx2 + dy2 * dy2);
-      var capQ = (K[c] > 0 ? K[c] : 1e-9) * bc2 * Math.max(0, zc2 - W[d2]) / dl2 * res[cy2];
-      if (tot > capQ) out = capQ;
-    }
-    Qo[c] = out;
-    cnt = mfdRecv(c, nb, wt);
-    for (j = 0; j < cnt; j++) Qt[nb[j]] += out * wt[j];
+  g.H = Hs; g.P = msg.p; g.ex = ex; g.cls = msg.cls || null; HY.gw = g;
+  return { depth: dep, sat: sat, head: Float32Array.from(g.W), nDrain: nDrain, nSat: nSat, it: S.it, mx: S.mx, err: err };
+}
+// --- Calage de K sur le réseau hydrographique (Abhervé et al. 2023 ; Gauvain 2022, chap. 6) ----------------
+// Pour plusieurs facteurs appliqués à K : distance moyenne, le long de la pente, du réseau simulé (mailles qui
+// débordent et leur aval) au réseau observé (Dso) et du réseau observé au réseau simulé (Dos), par lithologie.
+// Le facteur retenu est celui où Dso = Dos.
+function calib(msg) {
+  if (!HY || HY.id !== msg.runId) throw new Error('stale');
+  var N = HY.N, w = HY.w, rec = HY.rec, order = HY.order, no = HY.no, res = HY.res, riv = HY.river, dom = msg.dom, cls = msg.cls, nc = msg.nc, k, c, m;
+  var K0 = msg.K, W = null, out = [], D = new Float32Array(N), sim = new Uint8Array(N);
+  var dist = function (T) { for (k = 0; k < no; k++) { c = order[k]; var r = rec[c]; if (T[c]) D[c] = 0; else if (r < 0) D[c] = 0; else { var a = c % w, y = (c - a) / w, b = r % w, y2 = (r - b) / w; D[c] = D[r] + res[y] * ((a !== b && y !== y2) ? Math.SQRT2 : 1); } } };
+  var dObs = null; dist(riv); dObs = D.slice();
+  for (m = 0; m < msg.mult.length; m++) {
+    var K = new Float32Array(N); for (c = 0; c < N; c++) K[c] = K0[c] * msg.mult[m];
+    var g = gridGW({ z: msg.z, K: K, b: msg.b, p: msg.p, sea: msg.sea }), S = solveGW(g, W, { maxIt: 250, tol: 0.02 }); W = S.W; g.W = W; balanceGW(g);
+    sim.fill(0); for (c = 0; c < N; c++) if (g.fix[c] !== 9 && !g.fix[c] && g.Qt[c] - g.Qo[c] > 0) sim[c] = 1;
+    for (k = no - 1; k >= 0; k--) { c = order[k]; if (sim[c] && rec[c] >= 0) sim[rec[c]] = 1; }
+    dist(sim);
+    var a1 = new Float64Array(nc), n1 = new Float64Array(nc), a2 = new Float64Array(nc), n2 = new Float64Array(nc), nn = new Float64Array(nc);
+    for (c = 0; c < N; c++) { if (!dom[c] || g.fix[c]) continue; var q = cls[c]; nn[q]++; if (sim[c]) { a1[q] += dObs[c]; n1[q]++; } if (riv[c]) { a2[q] += D[c]; n2[q]++; } }
+    var row = []; for (var q2 = 0; q2 < nc; q2++) row.push([n1[q2] ? a1[q2] / n1[q2] : NaN, n2[q2] ? a2[q2] / n2[q2] : NaN, nn[q2] ? n1[q2] / nn[q2] : NaN, nn[q2] ? n2[q2] / nn[q2] : NaN, nn[q2]]);
+    out.push({ m: msg.mult[m], it: S.it, row: row }); if (msg.progress) msg.progress((m + 1) + ' / ' + msg.mult.length);
   }
-  HY.gw = { Qt: Qt, Qo: Qo, H: Hs, P: P, ex: ex, cls: msg.cls || null };
-  W = null;
-  return { depth: dep, sat: sat, nDrain: nDrain, nSat: nSat };
+  return { table: out };
 }
 
 // --- Suivi de particules dans la nappe modélisée (marche aléatoire stratifiée) ---------------------------
@@ -910,7 +992,7 @@ function nappe(msg) {
 // repère par la fraction ψ du flux qui passe sous elle. L'eau infiltrée dans une maille s'ajoute au sommet de
 // la nappe (ψ tiré au hasard dans la tranche de la recharge) ; le débordement retire le sommet de la colonne
 // (l'eau infiltrée le plus près ressort la première) ; aux cours d'eau et à la mer, toute la colonne sort.
-// Latéralement, la particule choisit une maille aval au hasard, en proportion des parts d'écoulement.
+// Latéralement, la particule choisit une maille voisine au hasard, en proportion des flux souterrains calculés.
 // Temps de séjour dans une maille traversée : volume d'eau mobile / débit qui la traverse (ne · h · surface / Q),
 // ce qui conserve le temps de renouvellement global (stock / flux) quels que soient les détours de la marche ;
 // une demi-maille pour la maille de départ, de sortie par débordement ou d'infiltration.
@@ -921,7 +1003,9 @@ function track(msg) {
   var g = HY.gw, w = HY.w, h = HY.h, N = HY.N, res = HY.res, Qt = g.Qt, Qo = g.Qo, H = g.H, P = g.P, ex = g.ex, cls = g.cls;
   var neT = msg.ne || [0.02], n = msg.n || 2000, i0 = msg.i, fwd = msg.dir !== 'bwd', rnd = rng(i0 * 2654435761 + (fwd ? 1 : 7));
   if (!(Qt[i0] > 0) && !ex[i0]) throw new Error('hors nappe');
-  var SEC = 365.25 * 86400, nb = new Int32Array(8), wt = new Float64Array(8), j, cnt;
+  var SEC = 365.25 * 86400, nb = new Int32Array(4), wt = new Float64Array(4), j, cnt;
+  var nei = function (c, d) { var x = c % w + NB4X[d], y = (c - c % w) / w + NB4Y[d]; return x < 0 || y < 0 || x >= w || y >= h ? -1 : y * w + x; };
+  var outs = function (c) { var n2 = 0, s2 = 0, d, m, f; for (d = 0; d < 4; d++) { m = nei(c, d); if (m < 0) continue; f = fluxGW(g, c, m); if (f > 0) { nb[n2] = m; wt[n2++] = f; s2 += f; } } for (d = 0; d < n2; d++) wt[d] /= s2; return n2; };
   var pc = HY.pc || (HY.pc = new Uint32Array(N)), oc = HY.oc || (HY.oc = new Uint32Array(N)), touched = [];
   var area = function (c) { var r = res[(c - c % w) / w]; return r * r; };
   var neOf = function (c) { return cls ? (neT[cls[c]] || neT[0]) : neT[0]; };
@@ -940,9 +1024,9 @@ function track(msg) {
         mark(c);
         if (ex[c]) { endK[p] = ex[c]; break; }                         // cours d'eau, mer, bord du calcul
         var qt = Qt[c], qo = Qo[c];
-        if (psi * qt > qo) { endK[p] = 4; if (c !== i0) t += 0.5 * tau(c); break; }   // débordement : la particule ressort ici
+        if (psi * qt > qo) { endK[p] = HY.river[c] ? 1 : 4; if (c !== i0) t += 0.5 * tau(c); break; }   // débordement : la particule ressort ici
         psi = qo > 0 ? psi * qt / qo : 0;
-        cnt = mfdRecv(c, nb, wt); if (!cnt) { endK[p] = 3; break; }
+        cnt = outs(c); if (!cnt) { endK[p] = 5; break; }
         var u = rnd(), s = 0, m = nb[cnt - 1];
         for (j = 0; j < cnt; j++) { s += wt[j]; if (u < s) { m = nb[j]; break; } }
         t += (c === i0 && guard === 0 ? 0.5 : 1) * tau(c);
@@ -954,7 +1038,7 @@ function track(msg) {
     } else {
       // départ : eau qui ressort au point (tranche du sommet) s'il déborde, sinon toute la colonne
       var qt0 = Qt[c], qo0 = ex[c] ? 0 : Qo[c], seep = msg.mode ? msg.mode === 'seep' : qt0 > 0 && (qt0 - qo0) > 0.02 * qt0;
-      mode = ex[c] ? 'drain' : seep ? 'seep' : 'col';
+      mode = ex[c] || (seep && HY.river[c]) ? 'drain' : seep ? 'seep' : 'col';
       psi = seep ? (qo0 + rnd() * (qt0 - qo0)) / qt0 : rnd();
       t = 0.5 * tau(c);
       while (true) {
@@ -963,14 +1047,8 @@ function track(msg) {
         if (psi * qt1 >= qin || qin <= 0) { endK[p] = 6; t -= 0.5 * tau(c); if (t < 0) t = 0; break; }   // eau infiltrée dans cette maille
         var psiIn = psi * qt1 / qin;
         // maille amont tirée au hasard, en proportion du flux qu'elle envoie ici
-        var cx = c % w, cy = (c - cx) / w, dn = [], df = [], sf = 0;
-        for (var d = 0; d < 8; d++) {
-          var x = cx + MDX[d], y = cy + MDY[d]; if (x < 0 || y < 0 || x >= w || y >= h) continue;
-          var v = y * w + x; if (!(Qo[v] > 0) || !mfdGives(v, c)) continue;
-          var k2 = mfdRecv(v, nb, wt), f = 0;
-          for (j = 0; j < k2; j++) if (nb[j] === c) f = Qo[v] * wt[j];
-          if (f > 0) { dn.push(v); df.push(f); sf += f; }
-        }
+        var dn = [], df = [], sf = 0;
+        for (var d = 0; d < 4; d++) { var v = nei(c, d); if (v < 0) continue; var f = fluxGW(g, v, c); if (f > 0) { dn.push(v); df.push(f); sf += f; } }
         if (!(sf > 0)) { endK[p] = 6; break; }
         var u2 = rnd() * sf, s2 = 0, vv = dn[dn.length - 1];
         for (j = 0; j < dn.length; j++) { s2 += df[j]; if (u2 < s2) { vv = dn[j]; break; } }
@@ -1134,6 +1212,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function' && typ
       else if (m.cmd === 'flow') out = flow(m);
       else if (m.cmd === 'nappe') out = nappe(m);
       else if (m.cmd === 'track') out = track(m);
+      else if (m.cmd === 'calib') { m.progress = function (t) { self.postMessage({ id: m.id, progress: t }); }; out = calib(m); }
       var tr = [];
       for (var key in out) if (out[key] && out[key].buffer instanceof ArrayBuffer) tr.push(out[key].buffer);
       self.postMessage({ id: m.id, result: out }, tr);
@@ -1142,7 +1221,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function' && typ
     }
   };
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { terrain: terrain, edt: edt, gaussSum: gaussSum, boxBlur: boxBlur, Heap: Heap, flow: flow, nappe: nappe, track: track, traceRings: traceRings, _hy: function () { return HY; } };
+if (typeof module !== 'undefined' && module.exports) module.exports = { terrain: terrain, edt: edt, gaussSum: gaussSum, boxBlur: boxBlur, Heap: Heap, flow: flow, nappe: nappe, track: track, calib: calib, traceRings: traceRings, _hy: function () { return HY; } };
 
 </script>
 <script src="vendor/leaflet.js"></script>
@@ -1623,7 +1702,7 @@ var Work = (function () {
   // contexte restreint), repli automatique sur le thread principal.
   var w = null, seq = 0, pend = {}, mode = null, ready = null, api = null;
   function local() {
-    if (!api) api = new Function($('worker-src').textContent + '\nreturn {terrain:terrain,dist:dist,kernel:kernel,boxBlur:boxBlur,flow:flow,nappe:nappe,track:track};')();
+    if (!api) api = new Function($('worker-src').textContent + '\nreturn {terrain:terrain,dist:dist,kernel:kernel,boxBlur:boxBlur,flow:flow,nappe:nappe,track:track,calib:calib};')();
     return api;
   }
   function runLocal(msg, onp) {
@@ -1638,6 +1717,7 @@ var Work = (function () {
           else if (msg.cmd === 'flow') out = A.flow(msg);
           else if (msg.cmd === 'nappe') out = A.nappe(msg);
           else if (msg.cmd === 'track') out = A.track(msg);
+          else if (msg.cmd === 'calib') { msg.progress = onp; out = A.calib(msg); }
           res(out);
         } catch (e) { rej(e); }
       }, 30);
@@ -2200,20 +2280,20 @@ var SEC_AN = 31557600;
 // Classes lithologiques et valeurs par défaut (K : perméabilité horizontale efficace de la tranche
 // aquifère ; b : épaisseur perméable sous la surface ; p : recharge moyenne).
 var LITHO = [
-  { id: 'schiste', label: 'Socle schisteux (Briovérien, schistes, siltites)', K: 2e-5, b: 30, p: 180, ne: 2,
+  { id: 'schiste', label: 'Socle schisteux (Briovérien, schistes, siltites)', K: 2e-5, b: 30, p: 260, ne: 2,
     src: 'Calage sur le réseau hydrographique de 24 bassins de socle du Massif armoricain : K effectif 1,0·10⁻⁵ à 1,1·10⁻⁴ m/s, K/R de 1 400 à 19 700, aquifère de 30 m parallèle à la topographie (Abhervé et al., HESS 2023) ; bassin du Canut (Briovérien) : K 1,8·10⁻⁵ m/s pour R 215 mm/an ; horizon fissuré 10⁻⁶–10⁻⁴ m/s (SIGES Bretagne)' },
-  { id: 'granite', label: 'Socle granitique et gneissique (arènes)', K: 3e-5, b: 30, p: 200, ne: 4,
+  { id: 'granite', label: 'Socle granitique et gneissique (arènes)', K: 3e-5, b: 30, p: 260, ne: 4,
     src: 'Arènes ~10⁻⁶ m/s, porosité 7–8 %, horizon fissuré dense sur 10–15 m (SIGES Normandie, Lachassagne et al. 2015) ; K effectif de bassin 10⁻⁵–10⁻⁴ m/s sur 30 m (Abhervé et al., HESS 2023)' },
-  { id: 'gres', label: 'Grès, quartzites et schistes paléozoïques', K: 3e-5, b: 30, p: 200, ne: 2,
+  { id: 'gres', label: 'Grès, quartzites et schistes paléozoïques', K: 3e-5, b: 30, p: 260, ne: 2,
     src: 'Grès armoricain sans altérites, horizon fissuré seul (BRGM RP-52656) ; T 10⁻³ m²/s dans le synclinal de Siouville (SIGES Normandie) ; K effectif de bassin 10⁻⁵–10⁻⁴ m/s (Abhervé et al., HESS 2023)' },
-  { id: 'volc', label: 'Roches volcaniques', K: 3e-5, b: 30, p: 200, ne: 2,
+  { id: 'volc', label: 'Roches volcaniques', K: 3e-5, b: 30, p: 260, ne: 2,
     src: 'Débits élevés des volcanites (Montsurvent, > 30 m³/h) (SIGES Normandie) ; K effectif de socle 10⁻⁵–10⁻⁴ m/s (Abhervé et al., HESS 2023)' },
   { id: 'sables', label: 'Sables et faluns tertiaires (isthme du Cotentin)', K: 1e-4, b: 40, p: 300, ne: 15,
     src: 'T 10⁻³–10⁻¹ m²/s, 70 à 100 m de remplissage (SAGE Douve-Taute : Sainteny, Marchésieux, Saint-Sauveur, Merderet)' },
   { id: 'calc', label: 'Calcaires, grès et marnes du Trias et du Lias', K: 1e-4, b: 30, p: 250, ne: 5,
     src: 'Hettangien du Merderet ~18 m, T 10⁻³–10⁻¹ m²/s en vallée (SAGE Douve-Taute) ; K plus élevé que le socle sur les bassins calcaires (Abhervé et al., HESS 2023)' },
-  { id: 'dune', label: 'Sables dunaires et cordons littoraux', K: 5e-4, b: 15, p: 350, ne: 25,
-    src: 'Sables propres fins à moyens, 10⁻⁴–10⁻³ m/s ; nappe libre drainée vers la mer (niveau moyen ~0,5 m NGF)' },
+  { id: 'dune', label: 'Sables dunaires et cordons littoraux', K: 7e-5, b: 30, p: 307, ne: 29,
+    src: 'Modèle calé d\u2019Agon-Coutainville (Gauvain 2022) : K 6 m/j (7·10⁻⁵ m/s) sur 30 m, recharge 307 mm/an (SURFEX 1960-2019), porosité de drainage 29 %, niveau moyen de la mer 0,48 m NGF' },
   { id: 'alluv', label: 'Alluvions, marais et tourbes', K: 1e-5, b: 8, p: 120, ne: 10,
     src: 'Remplissages fins de fond de vallée, nappe sub-affleurante (valeurs génériques)' },
   { id: 'imper', label: 'Formations peu perméables (argiles, marnes)', K: 1e-7, b: 5, p: 60, ne: 3,
@@ -2264,7 +2344,7 @@ async function runNappe(R) {
   if (!R || !R.runId) return;
   var G = R.G, P = gwRasters(R), z = R.z.slice();
   var o = await Work.run({ cmd: 'nappe', runId: R.runId, z: z, K: P.K, b: P.b, p: P.p, cls: P.cls.slice() });
-  R.gwDepth = o.depth; R.gwSat = o.sat; R.gwCls = P.cls; R.gwVer = (R.gwVer || 0) + 1;
+  R.gwDepth = o.depth; R.gwSat = o.sat; R.gwHead = o.head; R.gwErr = o.err; R.gwCls = P.cls; R.gwVer = (R.gwVer || 0) + 1;
   // nombre de versant de Litwin, Hi = K·S²/p, sur la pente moyenne à l'échelle du versant (≈ 250 m)
   var r = Math.max(1, Math.round(250 / G.ground)), sl = new Float32Array(G.N);
   for (var i = 0; i < G.N; i++) sl[i] = R.slope[i] === R.slope[i] ? R.slope[i] : 0;
@@ -2319,19 +2399,23 @@ async function piezoCheck(R, prog) {
   var st = (j.data || []).filter(function (s) { if (!s.nb_mesures_piezo || s.x == null) return false; var i = G.idx(+s.x, +s.y); return i >= 0 && R.dom[i] && R.gwDepth[i] === R.gwDepth[i]; });
   var out = [], k = 0;
   async function one(s) {
-    var u = 'https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/chroniques?code_bss=' + encodeURIComponent(s.code_bss) + '&date_debut_mesure=' + since + '&size=5000&fields=profondeur_nappe';
+    var u = 'https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/chroniques?code_bss=' + encodeURIComponent(s.code_bss) + '&date_debut_mesure=' + since + '&size=5000&fields=profondeur_nappe,niveau_nappe_eau';
     var c = await getData(u, 'json', { cache: false }).catch(function () { return null; });
     var v = c && c.data ? c.data.map(function (d) { return d.profondeur_nappe; }).filter(function (x) { return x != null && isFinite(x); }) : [];
     if (!v.length && s.date_fin_mesure) { // série ancienne : toutes dates
       c = await getData('https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/chroniques?code_bss=' + encodeURIComponent(s.code_bss) + '&size=5000&fields=profondeur_nappe', 'json', { cache: false }).catch(function () { return null; });
       v = c && c.data ? c.data.map(function (d) { return d.profondeur_nappe; }).filter(function (x) { return x != null && isFinite(x); }) : [];
     }
+    // cote de l'ouvrage (repère) : cote de nappe + profondeur, sinon altitude de la station
+    var al = c && c.data ? c.data.filter(function (d) { return d.niveau_nappe_eau != null && d.profondeur_nappe != null; }).map(function (d) { return d.niveau_nappe_eau + d.profondeur_nappe; }).sort(function (a, b) { return a - b; }) : [];
+    al = al.length ? al[al.length >> 1] : parseFloat(s.altitude_station);
     k++; if (prog) prog(k, st.length);
     if (v.length < 10) return;
     v.sort(function (a, b) { return a - b; });
     var i = G.idx(+s.x, +s.y);
     out.push({ code: s.code_bss, nom: s.libelle_pe || '', x: +s.x, y: +s.y, prof: s.profondeur_investigation, obs: v[Math.floor(v.length / 2)], n: v.length, recent: (s.date_fin_mesure || '') >= since,
-      mod: R.gwDepth[i], hand: R.hand ? R.hand[i] : NaN, cls: LITHO[R.gwCls[i]].label });
+      // profondeurs comptées depuis la cote de l'ouvrage : l'écart entre le sol réel et la moyenne de la maille ne compte plus
+      alt: al, z: R.z[i], mod: (al === al ? al : R.z[i]) - R.gwHead[i], hand: (al === al ? al : R.z[i]) - R.z[i] + (R.hand ? R.hand[i] : NaN), cls: LITHO[R.gwCls[i]].label });
   }
   for (var a = 0; a < st.length; a += 6) await Promise.all(st.slice(a, a + 6).map(one));
   PIEZO.res = { list: out, stats: piezoStats(out), nSt: st.length, when: new Date() };
@@ -2360,6 +2444,30 @@ function piezoStats(list) {
     drained: grp(list.filter(function (q) { return q.obs <= q.hand + 1; })), below: below };
 }
 
+/* ---------- Calage de K sur le réseau hydrographique ---------- */
+// méthode d'Abhervé et al. (2023) et Gauvain (2022) : pour chaque lithologie, K tel que le réseau simulé ne
+// déborde ni plus haut ni moins haut que le réseau observé (Dso = Dos)
+var CALIB = { res: null };
+async function gwCalib(R, prog) {
+  var P = gwRasters(R), mult = [8, 4, 2.4, 1.5, 1, 0.65, 0.4, 0.2];
+  var o = await Work.run({ cmd: 'calib', runId: R.runId, z: R.z.slice(), K: P.K, b: P.b, p: P.p, cls: P.cls, nc: LITHO.length, dom: Uint8Array.from(R.dom), mult: mult }, null, prog);
+  var out = LITHO.map(function (c, k) {
+    var T = o.table, q = { id: c.id, k: k, area: T[0].row[k][4] * R.res * R.res / 1e6, dens: T[0].row[k][3] / R.res * 1000, K0: gwPar(k).K, f: NaN, d: NaN, curve: T.map(function (t) { return [t.m, t.row[k][0], t.row[k][1]]; }) };
+    for (var i = 1; i < T.length; i++) { // K décroît : Dso augmente, Dos diminue
+      var a = T[i - 1], b = T[i], ga = a.row[k][0] - a.row[k][1], gb = b.row[k][0] - b.row[k][1];
+      if (ga === ga && gb === gb && ga <= 0 && gb > 0) { var t = ga / (ga - gb); q.f = Math.exp(Math.log(a.m) + t * (Math.log(b.m) - Math.log(a.m))); q.d = (1 - t) * (a.row[k][0] + a.row[k][1]) / 2 + t * (b.row[k][0] + b.row[k][1]) / 2; break; }
+    }
+    return q;
+  });
+  CALIB.res = { runId: R.runId, list: out }; return out;
+}
+function gwCalibHtml() {
+  var C = CALIB.res; if (!C || !S.R || C.runId !== S.R.runId) return '';
+  return '<p class="hint" style="margin-top:8px"><b>Calage sur les cours d\u2019eau</b> : K pour lequel les résurgences simulées remontent aussi haut que le réseau observé. Écart : distance moyenne entre les deux réseaux.</p><table class="cr gwv"><tr><th>Lithologie</th><th>K calé</th><th>K/recharge</th><th>Écart</th></tr>' + C.list.filter(function (q) { return q.area >= 20; }).map(function (q) {
+    var K = q.K0 * q.f; return '<tr title="' + esc(q.curve.map(function (c) { return '×' + c[0] + ' : ' + fmtNum(c[1], 0) + ' / ' + fmtNum(c[2], 0) + ' m'; }).join(' ; ')) + '"><td>' + esc(LITHO[q.k].label.replace(/ \(.*\)$/, '')) + ' <small>' + fmtInt(q.area) + ' km² · ' + fmtNum(q.dens, 2) + ' km/km²</small></td><td>' + (q.f === q.f ? fmtSci(K) : 'non calé') + '</td><td>' + (q.f === q.f ? fmtInt(K * SEC_AN * 1000 / gwPar(q.k).p) : '—') + '</td><td>' + (q.d === q.d ? fmtInt(q.d) + ' m' : '—') + '</td></tr>';
+  }).join('') + '</table>';
+}
+
 /* ---------- Interface ---------- */
 function gwTableHtml() {
   return '<table class="gwt"><thead><tr><th>Lithologie</th><th>K (m/s)</th><th>b (m)</th><th>Recharge (mm/an)</th><th>ne (%)</th></tr></thead><tbody>' + LITHO.map(function (c, k) {
@@ -2370,7 +2478,7 @@ function gwTableHtml() {
 }
 function gwStatHtml(R) {
   if (!R || !R.gwStat) return '<p class="hint">Lancez un calcul pour modéliser la nappe.</p>';
-  var s = R.gwStat, h = '';
+  var s = R.gwStat, h = gwCalibHtml();
   if (s.nZh) h += '<p class="hint" style="margin-top:6px">Zones humides probables (OFB) : la nappe modélisée est à moins de 1 m sur <b>' + fmtNum(100 * s.inZh, 0) + ' %</b> de leur surface, contre ' + fmtNum(100 * s.outZh, 0) + ' % ailleurs (hauteur au-dessus du drain : ' + fmtNum(100 * s.handIn, 0) + ' % contre ' + fmtNum(100 * s.handOut, 0) + ' %).</p>';
   var P = PIEZO.res;
   if (P && P.runId === R.runId) {
@@ -2391,7 +2499,7 @@ function gwStatHtml(R) {
 }
 function gwUpdateCard() {
   var el = $('gwStat'); if (el) el.innerHTML = gwStatHtml(S.R);
-  var b = $('gwCheck'); if (b) b.disabled = !(S.R && S.R.gwDepth);
+  ['gwCheck', 'gwCalib'].forEach(function (id) { var b = $(id); if (b) b.disabled = !(S.R && S.R.gwDepth); });
   CRIT.ESO.forEach(function (c) { if (c.id === 'zns') c.sub = GW.zns ? 'Profondeur de nappe modélisée (Dupuit, lithologie)' : 'Hauteur au-dessus du drain le plus proche (proxy)'; });
 }
 var gwTimer = null;
@@ -2427,6 +2535,17 @@ function initNappe() {
     if (t.dataset.f === 'ne') ptRefresh(); else gwRecompute();  // la porosité ne change que les temps de séjour
   });
   $('gwReset').addEventListener('click', function () { GW.P = {}; store('gwP', GW.P); tb.innerHTML = gwTableHtml(); gwRecompute(); });
+  $('gwCalib').addEventListener('click', async function () {
+    var R = S.R; if (!R || !R.gwDepth) return; var b = this, t0 = b.textContent; b.disabled = true; b.textContent = 'Calage…';
+    try {
+      var L = await gwCalib(R, function (t) { b.textContent = 'Calage ' + t; });
+      L.forEach(function (q) { if (q.area >= 20 && q.f === q.f) (GW.P[q.id] = GW.P[q.id] || {}).K = +(q.K0 * q.f).toPrecision(2); });
+      store('gwP', GW.P); tb.innerHTML = gwTableHtml(); await runNappe(R);
+      if (PIEZO.res) PIEZO.res.runId = -1;
+      gwUpdateCard(); buildCritList(); renderResult(); refreshRasterLayers(); ptRefresh(); toast('Perméabilités calées sur les cours d\u2019eau.');
+    } catch (e) { toast('Calage : ' + e.message); }
+    b.textContent = t0; b.disabled = false;
+  });
   $('gwCheck').addEventListener('click', async function () {
     var R = S.R; if (!R || !R.gwDepth) return; var b = this; b.disabled = true; var t0 = b.textContent;
     try {
