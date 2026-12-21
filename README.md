@@ -619,9 +619,26 @@ principal si le navigateur refuse le worker).
   Seveso, IED, élevage, carrière), pression diffuse (CLC). **Enjeux** :
   PPE (export Cart'Eaux déjà utilisé par le site), AAC et leurs captages
   (Sandre), baignades, littoral.
-- **Sorties** : vulnérabilité intrinsèque, pressions, enjeux, synthèse ;
-  inspecteur au clic ; classement et fiches par EPCI, commune ou bassin
-  versant ; exports GeoTIFF, CSV et GeoJSON.
+- **Sorties** : vulnérabilité intrinsèque, pressions, enjeux, synthèse
+  (les enjeux peuvent être exclus de la synthèse) ; classement et fiches
+  par EPCI, commune ou bassin versant ; exports GeoTIFF, CSV et GeoJSON.
+- **Inspecteur** : un clic n'importe où ouvre la fiche du point (panneau à
+  droite, feuille du bas sur mobile) ; tous les objets ponctuels sous le
+  clic sont listés, même superposés (les marqueurs ne captent pas le clic,
+  l'inspecteur les retrouve par distance à l'écran) ; valeur au survol.
+- **Explication des valeurs** : chaque indice étant une moyenne pondérée,
+  son écart à la moyenne de la zone se décompose exactement en apports
+  poids × (note − note moyenne) ; affiché en barres pour un point, une
+  parcelle ou un territoire, et en carte « Facteurs explicatifs » (teinte =
+  facteur qui tire le plus la note vers le haut, intensité = classe).
+- **Parcelles cadastrales** (comme LYZa Cartes) : sélection au clic via
+  l'API Carto cadastre de l'IGN, fusion `turf.union` (turf chargé à la
+  demande), contour isolé, export GeoJSON, fiche de vulnérabilité du site
+  (échantillonnage fin dans le contour) et calcul à 25 m sur le secteur.
+- **Mailles** : budget de pixels selon l'appareil (6,4 M sur ordinateur,
+  2,6 M sur téléphone) ; Manche entière jusqu'à 50 m ; 25 m sur la vue
+  actuelle, avec 2,5 km de marge calculée pour les écoulements et
+  réduction automatique au centre si la vue est trop grande.
 - **Limites** : PPI/PPR Cart'Eaux réservés aux comptes ARS ; la BNPE ne
   localise que 2 ouvrages AEP sur 1 306 plus finement qu'au centroïde
   communal dans la Manche (affichés, non comptés dans les enjeux) ; les
