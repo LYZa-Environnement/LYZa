@@ -1016,14 +1016,14 @@ function localCalib(msg) {
   dist(riv); var dObs = D.slice(), head = new Uint8Array(N), E = res[h >> 1], R = Math.max(1, Math.round(msg.rad / E / 1.5));
   for (c = 0; c < N; c++) if (riv[c]) head[c] = 1;
   for (c = 0; c < N; c++) if (riv[c] && rec[c] >= 0) head[rec[c]] = 0;
-  var K = new Float32Array(N), nIt = msg.nIt || 6, lim = Math.log(msg.lim || 5), va = new Uint8Array(N); for (c = 0; c < N; c++) va[c] = HY.zf[c] === HY.zf[c] ? 1 : 0;
+  var K = new Float32Array(N), nIt = msg.nIt != null ? msg.nIt : 8, lim = Math.log(msg.lim || 5), va = new Uint8Array(N); for (c = 0; c < N; c++) va[c] = HY.zf[c] === HY.zf[c] ? 1 : 0;
   var avg = function (X, Y) { // moyenne glissante de X pondérée par Y (deux passes de boîte)
     var a = boxBlur(boxBlur(X, w, h, R, va), w, h, R, va), b = boxBlur(boxBlur(Y, w, h, R, va), w, h, R, va); for (var i = 0; i < N; i++) a[i] = b[i] > 1e-6 ? a[i] / b[i] : NaN; return a;
   };
   var X1 = new Float32Array(N), Y1 = new Float32Array(N), X2 = new Float32Array(N), Y2 = new Float32Array(N), cap = msg.cap || 1500;
   for (it = 0; it <= nIt; it++) {
     for (c = 0; c < N; c++) K[c] = msg.K[c] * Math.exp(L[c]);
-    var g = gridGW({ z: msg.z, K: K, b: msg.b, p: msg.p, a: msg.a, sea: msg.sea }), S = solveGW(g, W, { maxIt: it === nIt ? 250 : 120, tol: it === nIt ? 0.02 : 0.03 }); W = S.W; g.W = W; balanceGW(g);
+    var g = gridGW({ z: msg.z, K: K, b: msg.b, p: msg.p, a: msg.a, sea: msg.sea }), S = solveGW(g, W, { maxIt: it === nIt ? 250 : (msg.sw || 40), tol: it === nIt ? 0.02 : 0.03 }); W = S.W; g.W = W; balanceGW(g);
     sim.fill(0); for (c = 0; c < N; c++) if (!g.fix[c] && g.Qt[c] - g.Qo[c] > 0) sim[c] = 1;
     var st = { it: S.it, nR: 0, wR: 0, sDos: 0, nH: 0, wH: 0, sDh: 0, nS: 0, sDso: 0, far: 0, land: 0 };
     for (c = 0; c < N; c++) if (sim[c]) { X1[c] = Math.min(cap, dObs[c]); Y1[c] = 1; } else X1[c] = Y1[c] = 0;
@@ -4374,14 +4374,14 @@ if (window.L) boot(); else window.addEventListener('load', boot);
  setTimeout(function(){document.getElementById('btnRun')&&0;},0);
  var bt=document.createElement('button'),out=document.createElement('pre');bt.textContent='LANCER ESSAIS';out.id='expOut';out.style.cssText='position:fixed;left:400px;top:120px;z-index:9999;background:#fff;font-size:10px;max-height:700px;overflow:auto';bt.style.cssText='position:fixed;left:700px;top:20px;z-index:9999';document.body.append(bt,out);
  var inp=document.createElement('textarea');inp.setAttribute('aria-label','essais');inp.style.cssText='position:fixed;left:700px;top:50px;z-index:9999;width:300px;height:50px';document.body.append(inp);
- inp.value='[{"n":"base"},{"n":"d10","dec":10},{"n":"L1500","rad":1500},{"n":"L3000","rad":3000},{"n":"L1500 d10","rad":1500,"dec":10}]';
- bt.onclick=async function(){var R=S.R,f=function(x,d){return x===x?x.toFixed(d==null?1:d):'-'};out.textContent='…';[].forEach.call(document.body.children,function(e){if(e!==out&&e!==bt&&e!==inp&&e.id!=='tick')e.style.display='none';});var tk=document.createElement('p');tk.id='tick';tk.setAttribute('role','timer');document.body.append(tk);var n0=0,iv=setInterval(function(){tk.textContent='t'+(n0++);},1500);
+ inp.value='[{"n":"base"},{"n":"L1500","rad":1500},{"n":"L3000","rad":3000},{"n":"L1500 d10","rad":1500,"dec":10}]';
+ bt.onclick=async function(){var R=S.R,f=function(x,d){return x===x?x.toFixed(d==null?1:d):'-'};out.textContent='…';[].forEach.call(document.body.children,function(e){if(e!==out&&e!==bt&&e!==inp&&e.id!=='tick')e.style.display='none';});var tk=document.createElement('p');tk.id='tick';tk.setAttribute('role','timer');document.body.append(tk);var n0=0,iv=setInterval(function(){tk.textContent='t'+(n0++);},5000);
   if(!PIEZO.res)await piezoCheck(R);
   var T='essai | ≤30m med rho biais | tous med rho biais | drainés biais | ZH in/out | réseau têtes Dso(m) Dos(m) loin% déborde% | K socle géom p10 p90 | s\n';
   var L=JSON.parse(inp.value);
   for(var q of L){try{ GW.dec=q.dec||0;R.gwM=null;var t0=Date.now(),h=null;if(q.k)GW.P=q.k;else GW.P={};
    await runNappe(R);
-   if(q.rad){var P=gwRasters(R,true);var o=await Work.run({cmd:'localCalib',runId:R.runId,z:R.z.slice(),K:P.K,b:P.b,p:P.p,a:P.a,dom:Uint8Array.from(R.dom),rad:q.rad,nIt:q.it||6,kmin:q.kmin||5e-6,kmax:q.kmax||2e-4,lim:q.lim||5,cap:q.cap||1500,gain:q.gain||.6});R.gwM=o.M;await runNappe(R);h=o.hist;}
+   if(q.rad){var P=gwRasters(R,true);var o=await Work.run({cmd:'localCalib',runId:R.runId,z:R.z.slice(),K:P.K,b:P.b,p:P.p,a:P.a,dom:Uint8Array.from(R.dom),rad:q.rad,nIt:q.it||8,sw:25,kmin:q.kmin||5e-6,kmax:q.kmax||2e-4,lim:q.lim||5,cap:q.cap||1500,gain:q.gain||.6});R.gwM=o.M;await runNappe(R);h=o.hist;}
    var ms=Date.now()-t0,P2=gwRasters(R);var z=await Work.run({cmd:'localCalib',runId:R.runId,z:R.z.slice(),K:P2.K,b:P2.b,p:P2.p,a:P2.a,dom:Uint8Array.from(R.dom),rad:1500,nIt:0,kmin:1e-9,kmax:1,lim:5});var n=z.hist[0];
    P2=gwRasters(R);
    PIEZO.res.list.forEach(function(v){v.mod=(v.alt===v.alt?v.alt:v.z)-R.gwHead[v.i];});var s=piezoStats(PIEZO.res.list);
