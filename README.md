@@ -668,9 +668,22 @@ principal si le navigateur refuse le worker).
   grille 160 × 242 de 0,008° × 0,0055° depuis -1,98 / 49,76, un caractère
   base64url par maille = ln M de ln 0,2 à 0). À refaire si les K par défaut
   changent. Contrôle Hub'Eau en cote NGF (non utilisé par le calage) :
-  29 ouvrages ≤ 30 m, écart médian 0,7 m, ρ 0,88 (hauteur au-dessus du
-  drain : 3,6 m, ρ 0,75) ; réseau retrouvé 86 %, têtes 82 %. Sert par défaut
+  29 ouvrages ≤ 30 m, écart médian 0,7 m, ρ 0,87 (hauteur au-dessus du
+  drain : 3,6 m, ρ 0,75) ; réseau retrouvé 88 %, têtes 85 %. Sert par défaut
   à la zone non saturée ESO et aux zones saturées ESU.
+  Recharge : drainage d'Isba (Météo-France, SIM mensuelle, colonne DRAINC,
+  moyenne 1991-2020), intégré à la page (`data-sim` : grille 17 × 25 de
+  0,08° × 0,0555° depuis -1,98 / 49,76 en mm/an, plus 12 fractions
+  mensuelles) ; chaque lithologie en retient une part (`f`, %).
+- **Hautes et basses eaux** (`gwSaison`, commande `saison` du worker) :
+  régime transitoire implicite au pas mensuel, recharge mensuelle moyenne
+  répétée sur deux années hydrologiques, niveaux extrêmes de la seconde. À la
+  demande (~55 s pour la Manche à 75 m), couches hautes eaux, basses eaux et
+  battement. Contrôle (sans réglage) : débits août-octobre de 29 stations
+  14,4 mm/mois simulés contre 13,3 (ρ 0,48) ; battement de 47 piézomètres
+  0,5 m contre 0,75 (ρ 0,42), surestimé dans les schistes ; assecs ONDE
+  ρ 0,43. Le calcul sur grille regroupée (`lev` > 0) est plus rapide mais
+  remonte trop les hautes eaux : non utilisé.
 - **Trajet souterrain** (`particles.js`, commande `track` du worker) : 2 000
   particules en marche aléatoire dans la nappe modélisée, vers l'aval
   (résurgences, cours d'eau, temps de séjour) ou l'amont (zone
