@@ -235,7 +235,7 @@ table.tt tr{cursor:pointer}
       <div class="brand"><span class="brand-mark">LYZa</span><span>Vulnérabilité des eaux · Manche</span></div>
       <nav class="sitenav"><a href="./">← Site LYZa</a><a href="./lyza-cartes.html">LYZa Cartes</a><a href="./lyza-maillage.html">LYZa Maillage</a></nav>
       <h1>Vulnérabilité des eaux du territoire</h1>
-      <p class="subtitle">Évaluation multicritère à l'échelle du département : milieu physique et pressions.</p>
+      <p class="subtitle">Ce que le milieu laisse passer, à l'échelle du département. Pressions et enjeux se superposent pour information.</p>
       <div class="seg" role="group" aria-label="Compartiment étudié">
         <button id="cmpESO" aria-pressed="true">Eaux souterraines</button>
         <button id="cmpESU" aria-pressed="false">Eaux superficielles</button>
@@ -278,18 +278,16 @@ table.tt tr{cursor:pointer}
         <div class="card" id="viewCard">
           <h2>Carte affichée</h2>
           <div class="seg small" role="group" aria-label="Carte de résultat" id="outSeg">
-            <button data-out="G" aria-pressed="true">Synthèse</button>
-            <button data-out="V" aria-pressed="false">Intrinsèque</button>
-            <button data-out="P" aria-pressed="false">Pressions</button>
           </div>
+          <p class="hint" id="outNote" style="margin:8px 0 0"></p>
           <div class="row" style="margin-top:8px;gap:8px;align-items:flex-start">
             <button class="chip" id="facBtn" aria-pressed="false" style="flex:none">Facteurs explicatifs</button>
-            <span class="hint" style="margin:0">Colore chaque secteur selon le facteur qui tire le plus sa note au-dessus de la moyenne.</span>
+            <span class="hint" style="margin:0">Carte du milieu : colore chaque secteur selon le facteur qui tire le plus sa note au-dessus de la moyenne.</span>
           </div>
           <div class="row" style="margin-top:10px">
-            <label for="classSel">Classes</label>
+            <label for="classSel" title="La carte des nitrates utilise toujours des seuils fixes">Classes</label>
             <select id="classSel" style="flex:1">
-              <option value="q">Quintiles (vulnérabilité relative)</option>
+              <option value="q">Quintiles (classement relatif)</option>
               <option value="f">Seuils fixes 0,2 / 0,4 / 0,6 / 0,8</option>
             </select>
           </div>
@@ -299,7 +297,11 @@ table.tt tr{cursor:pointer}
           </div>
           <div class="row" style="margin-top:8px;gap:8px;align-items:flex-start">
             <button class="chip" id="enjBtn" aria-pressed="false" style="flex:none">Captages, périmètres, baignades</button>
-            <span class="hint" style="margin:0">Enjeux de protection, pour consultation.</span>
+            <span class="hint" style="margin:0">Enjeux de protection, pour information.</span>
+          </div>
+          <div class="row" style="margin-top:8px;gap:8px;align-items:flex-start">
+            <button class="chip" id="preBtn" aria-pressed="false" style="flex:none">Installations, stations</button>
+            <span class="hint" style="margin:0">Pressions, pour information : hors calcul. Cultures dans l'onglet Couches.</span>
           </div>
           <p class="hint">Cliquez n'importe où sur la carte, ou sur un point (ICPE, station, captage…), pour ouvrir l'inspecteur : valeurs, facteurs qui les expliquent, pressions et enjeux à proximité.</p>
         </div>
@@ -311,7 +313,7 @@ table.tt tr{cursor:pointer}
         </div>
 
         <div class="card">
-          <h2>Vulnérabilité intrinsèque <small id="wSum"></small></h2>
+          <h2>Critères du milieu <small id="wSum"></small></h2>
           <div id="critList"></div>
           <div class="row" style="margin-top:8px"><button class="btn ghost" id="resetW">Poids par défaut</button></div>
         </div>
@@ -321,6 +323,7 @@ table.tt tr{cursor:pointer}
           <div style="margin-top:8px">
             <p class="hint" style="margin-top:0">Nappe libre moyenne, calculée en 2D (Dupuit, régime permanent) : aquifère d'épaisseur b sous le relief, l'eau ressort partout où la nappe atteint le sol. Même principe que les modèles de Géosciences Rennes sur la côte ouest de la Manche (Gauvain, 2022).</p>
             <label class="tog"><input type="checkbox" id="gwZns" checked> <span><b>Utiliser la profondeur modélisée pour la zone non saturée</b><br><span class="hint" style="margin:0">Décochez pour revenir à la hauteur au-dessus du cours d'eau. Sur les piézomètres de 30 m ou moins de la Manche, l'écart médian est de 1,1 m avec le modèle et de 3,4 m avec cette hauteur.</span></span></label>
+            <label class="tog"><input type="checkbox" id="gwDis" checked> <span><b>Tenir compte des secteurs où la nappe ressort</b><br><span class="hint" style="margin:0">L'eau infiltrée y revient aussitôt en surface : la note de zone non saturée est réduite d'autant (fonds de vallée).</span></span></label>
             <label class="tog"><input type="checkbox" id="gwZh" checked> <span><b>Renforcer les « zones saturées » des eaux superficielles</b><br><span class="hint" style="margin:0">Les secteurs où la nappe modélisée déborde comptent comme zones saturées.</span></span></label>
             <label class="tog"><input type="checkbox" id="gwCal" checked> <span><b>Caler la perméabilité sur les ruisseaux</b><br><span class="hint" style="margin:0">Baisse K là où un ruisseau est cartographié et que le modèle ne le retrouve pas (têtes de bassin). Calage fait à 75 m sur toute la Manche.</span></span></label>
             <p class="hint">Paramètres par lithologie (valeurs de la bibliographie, survolez une ligne pour la source). K : perméabilité de la tranche aquifère ; b : épaisseur perméable sous la surface ; recharge : drainage moyen 1991-2020 de Météo-France (SIM, mailles de 8 km), dont chaque lithologie retient la part « Infiltration » ; ne : porosité de drainage. Le bouton « Hautes et basses eaux » simule une année moyenne mois par mois (environ une minute pour la Manche entière sur un ordinateur récent).</p>
@@ -335,26 +338,6 @@ table.tt tr{cursor:pointer}
             <div id="gwStat"></div>
           </div>
         </details>
-
-        <div class="card">
-          <h2>Pressions</h2>
-          <div id="pressList"></div>
-          <div class="row" style="margin-top:6px">
-            <label for="sigma">Rayon d'influence des rejets</label>
-            <select id="sigma" style="flex:1">
-              <option value="500">500 m</option>
-              <option value="1000" selected>1 km</option>
-              <option value="2000">2 km</option>
-              <option value="3000">3 km</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="card">
-          <h2>Synthèse</h2>
-          <div id="synthList"></div>
-          <p class="hint">La synthèse combine la vulnérabilité du milieu et les pressions qui s'y exercent. Les enjeux de protection n'entrent dans aucun calcul.</p>
-        </div>
 
         <details class="card" id="advCard">
           <summary style="cursor:pointer;font-family:var(--font-heading);font-weight:800">Paramètres avancés</summary>
@@ -545,30 +528,6 @@ function boxBlur(src, w, h, r, valid) {
   for (var k = 0; k < N; k++) b[k] = a[k] > 0 ? b[k] / a[k] : 0;
   return b;
 }
-/* Somme gaussienne (sans normalisation par le poids) : 3 passes de boîte. */
-function gaussSum(src, w, h, sigmaPx) {
-  var r = Math.max(1, Math.round((Math.sqrt(4 * sigmaPx * sigmaPx + 1) - 1) / 2));
-  var s2 = ((2 * r + 1) * (2 * r + 1) - 1) / 4;
-  var a = Float32Array.from(src), t = new Float32Array(w * h);
-  function pass(inp, out, horiz) {
-    var n1 = horiz ? h : w, n2 = horiz ? w : h;
-    for (var p = 0; p < n1; p++) {
-      var s = 0, base = horiz ? p * w : p, step = horiz ? 1 : w;
-      for (var q = 0; q <= r && q < n2; q++) s += inp[base + q * step];
-      for (var q2 = 0; q2 < n2; q2++) {
-        out[base + q2 * step] = s;
-        var add = q2 + r + 1, rem = q2 - r;
-        if (add < n2) s += inp[base + add * step];
-        if (rem >= 0) s -= inp[base + rem * step];
-      }
-    }
-  }
-  for (var it = 0; it < 3; it++) { pass(a, t, true); pass(t, a, false); }
-  var norm = Math.pow(2 * r + 1, 6) / (2 * Math.PI * s2); // ramène le pic à ~1 pour un point isolé
-  for (var i = 0; i < w * h; i++) a[i] = a[i] / norm;
-  return a;
-}
-
 /* ---------- Analyse du relief ---------- */
 function terrain(msg) {
   var z = msg.z, w = msg.w, h = msg.h, res = msg.res, river = msg.river, P = msg.params || {};
@@ -986,7 +945,8 @@ function nappe(msg) {
     if (e > 0) { nSat++; if (HY.river[c]) { sat[c] = 255; nDrain++; } else sat[c] = Math.max(1, Math.min(254, Math.round(254 * e / g.Qt[c]))); }
   }
   g.H = Hs; g.P = msg.p; g.ex = ex; g.cls = msg.cls || null; HY.gw = g;
-  return { depth: dep, sat: sat, head: Float32Array.from(g.W), nDrain: nDrain, nSat: nSat, it: S.it, mx: S.mx, err: err, net: netStats(g, msg.dom) };
+  var rt = msg.ne ? retention(msg.ne) : {};
+  return { T: rt.T, rej: rt.rej, depth: dep, sat: sat, head: Float32Array.from(g.W), nDrain: nDrain, nSat: nSat, it: S.it, mx: S.mx, err: err, net: netStats(g, msg.dom) };
 }
 // --- Année type : hautes et basses eaux ----------------------------------------------------------------------
 // Régime transitoire implicite au pas mensuel, recharge mensuelle moyenne répétée sur msg.years années.
@@ -1333,8 +1293,34 @@ function dist(msg) {
   for (var y = 0; y < msg.h; y++) for (var x = 0; x < msg.w; x++) d[y * msg.w + x] *= msg.res[y];
   return { d: d };
 }
-function kernel(msg) {
-  return { dens: gaussSum(msg.grid, msg.w, msg.h, msg.sigmaPx) };
+/* Devenir de l'eau infiltrée dans chaque maille, sur la nappe de Dupuit déjà calculée :
+   rej = part qui ressort sur place (la nappe ne peut pas la transmettre), T = durée moyenne du trajet souterrain (ans).
+   Les mailles sont traitées de l'aval vers l'amont (tri topologique de Kahn sur le graphe des flux). ne : porosité par lithologie. */
+function retention(ne) {
+  var g = HY.gw, w = HY.w, h = HY.h, N = HY.N, res = HY.res, SEC = 31557600, c, d, k, v, y;
+  var T = new Float32Array(N).fill(NaN), Tl = new Float32Array(N).fill(NaN), rej = new Float32Array(N).fill(NaN), deg = new Uint8Array(N), on = new Uint8Array(N), q = new Int32Array(N), nq = 0, n0 = 0;
+  var nei = function (c, d) { var x = c % w + NB4X[d], y = (c - c % w) / w + NB4Y[d]; return x < 0 || y < 0 || x >= w || y >= h ? -1 : y * w + x; };
+  for (c = 0; c < N; c++) if (g.Qt[c] > 0 || g.ex[c]) { on[c] = 1; n0++; }
+  for (c = 0; c < N; c++) {
+    if (!on[c]) continue;
+    if (!g.ex[c]) for (d = 0; d < 4; d++) { v = nei(c, d); if (v >= 0 && on[v] && fluxGW(g, c, v) > 0) deg[c]++; }
+    if (!deg[c]) q[nq++] = c;
+  }
+  for (k = 0; k < nq; k++) {
+    c = q[k]; y = (c - c % w) / w;
+    if (g.ex[c]) { T[c] = 0; Tl[c] = 0; rej[c] = 1; }
+    else {
+      var a = res[y] * res[y], R = g.P[c] * a, qt = g.Qt[c], qo = Math.min(g.Qo[c], qt), sf = 0, st = 0;
+      for (d = 0; d < 4; d++) { v = nei(c, d); if (v < 0 || !on[v]) continue; var f = fluxGW(g, c, v); if (f > 0) { sf += f; st += f * (T[v] || 0); } }
+      var dn = sf > 0 ? st / sf : 0, qm = 0.5 * ((qt - R) + qo), tau = qm > 0 ? a * ne[g.cls ? g.cls[c] : 0] * g.H[c] / qm / SEC : 0;
+      T[c] = tau + (qt > 0 ? qo / qt : 0) * dn;
+      rej[c] = R > 0 ? Math.max(0, Math.min(1, (qt - qo) / R)) : 1;
+      Tl[c] = 0.5 * tau + (1 - rej[c]) * dn;
+    }
+    for (d = 0; d < 4; d++) { v = nei(c, d); if (v >= 0 && on[v] && deg[v] && !g.ex[v] && fluxGW(g, v, c) > 0 && --deg[v] === 0) q[nq++] = v; }
+  }
+  if (nq < n0) throw new Error('graphe des flux souterrains incomplet');
+  return { T: Tl, rej: rej };
 }
 
 if (typeof self !== 'undefined' && typeof self.postMessage === 'function' && typeof window === 'undefined') {
@@ -1344,9 +1330,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function' && typ
       if (m.cmd === 'terrain') {
         m.progress = function (t) { self.postMessage({ id: m.id, progress: t }); };
         out = terrain(m);
-      } else if (m.cmd === 'kernel') out = kernel(m);
-      else if (m.cmd === 'dist') out = dist(m);
-      else if (m.cmd === 'blur') out = { b: boxBlur(m.src, m.w, m.h, m.r, m.valid) };
+      } else if (m.cmd === 'dist') out = dist(m);
       else if (m.cmd === 'ping') out = { ok: 1 };
       else if (m.cmd === 'flow') out = flow(m);
       else if (m.cmd === 'nappe') out = nappe(m);
@@ -1361,7 +1345,7 @@ if (typeof self !== 'undefined' && typeof self.postMessage === 'function' && typ
     }
   };
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { terrain: terrain, edt: edt, gaussSum: gaussSum, boxBlur: boxBlur, Heap: Heap, flow: flow, nappe: nappe, track: track, saison: saison, localCalib: localCalib, traceRings: traceRings, _hy: function () { return HY; } };
+if (typeof module !== 'undefined' && module.exports) module.exports = { terrain: terrain, edt: edt, boxBlur: boxBlur, Heap: Heap, flow: flow, nappe: nappe, track: track, saison: saison, localCalib: localCalib, traceRings: traceRings, _hy: function () { return HY; } };
 
 </script>
 <script src="vendor/leaflet.js"></script>
@@ -1850,7 +1834,7 @@ var Work = (function () {
   // contexte restreint), repli automatique sur le thread principal.
   var w = null, seq = 0, pend = {}, mode = null, ready = null, api = null;
   function local() {
-    if (!api) api = new Function($('worker-src').textContent + '\nreturn {terrain:terrain,dist:dist,kernel:kernel,boxBlur:boxBlur,flow:flow,nappe:nappe,track:track,saison:saison,localCalib:localCalib};')();
+    if (!api) api = new Function($('worker-src').textContent + '\nreturn {terrain:terrain,dist:dist,flow:flow,nappe:nappe,track:track,saison:saison,localCalib:localCalib};')();
     return api;
   }
   function runLocal(msg, onp) {
@@ -1859,9 +1843,7 @@ var Work = (function () {
         try {
           var A = local(), out;
           if (msg.cmd === 'terrain') { msg.progress = onp || function () {}; out = A.terrain(msg); }
-          else if (msg.cmd === 'kernel') out = A.kernel(msg);
           else if (msg.cmd === 'dist') out = A.dist(msg);
-          else if (msg.cmd === 'blur') out = { b: A.boxBlur(msg.src, msg.w, msg.h, msg.r, msg.valid) };
           else if (msg.cmd === 'flow') out = A.flow(msg);
           else if (msg.cmd === 'nappe') out = A.nappe(msg);
           else if (msg.cmd === 'track') out = A.track(msg);
@@ -1913,7 +1895,8 @@ var Work = (function () {
 })();
 
 /* ========================================================================
- * Modèle multicritère : critères, barèmes, pressions, enjeux, synthèse
+ * Modèle multicritère : critères, barèmes et cartes de sensibilité
+ * Pressions et enjeux : affichés et listés, jamais dans une note
  * ====================================================================== */
 var SOL_DEF = {
   // clé RP : [ESO (faible protection → 1), ESU (aptitude au ruissellement → 1), libellé]
@@ -1947,12 +1930,12 @@ var SOL_DEF = {
   ORGANOSOL: [0.50, 0.50, 'Organosols']
 };
 var CLC_DEF = {
-  // groupe CLC : [ESU, pression diffuse, libellé]
-  '11': [0.85, 0.6, 'Zones urbanisées'], '12': [0.85, 0.7, 'Zones industrielles, réseaux, ports'], '13': [0.80, 0.8, 'Mines, décharges, chantiers'],
-  '14': [0.40, 0.1, 'Espaces verts urbains'], '21': [0.75, 1.0, 'Terres arables'], '22': [0.60, 0.8, 'Cultures permanentes'],
-  '23': [0.30, 0.3, 'Prairies'], '24': [0.50, 0.6, 'Zones agricoles hétérogènes'], '31': [0.10, 0, 'Forêts'],
-  '32': [0.25, 0, 'Landes, végétation arbustive'], '33': [0.35, 0, 'Plages, dunes, roches'], '41': [0.90, 0, 'Zones humides intérieures'],
-  '42': [0.90, 0, 'Zones humides côtières'], '51': [1.00, 0, 'Eaux continentales'], '52': [1.00, 0, 'Eaux maritimes']
+  // groupe CLC : [aptitude au ruissellement (ESU), libellé]
+  '11': [0.85, 'Zones urbanisées'], '12': [0.85, 'Zones industrielles, réseaux, ports'], '13': [0.80, 'Mines, décharges, chantiers'],
+  '14': [0.40, 'Espaces verts urbains'], '21': [0.75, 'Terres arables'], '22': [0.60, 'Cultures permanentes'],
+  '23': [0.30, 'Prairies'], '24': [0.50, 'Zones agricoles hétérogènes'], '31': [0.10, 'Forêts'],
+  '32': [0.25, 'Landes, végétation arbustive'], '33': [0.35, 'Plages, dunes, roches'], '41': [0.90, 'Zones humides intérieures'],
+  '42': [0.90, 'Zones humides côtières'], '51': [1.00, 'Eaux continentales'], '52': [1.00, 'Eaux maritimes']
 };
 var TABLES = {
   sol: JSON.parse(JSON.stringify(store('tSol') || {})),
@@ -1989,7 +1972,7 @@ function q8(v) { return v !== v ? 255 : Math.round((v < 0 ? 0 : v > 1 ? 1 : v) *
 function V8(a, i) { var b = a[i]; return b === 255 ? NaN : b / 254; }
 function gv(a, i) { return a instanceof Uint8Array ? V8(a, i) : a[i]; }
 
-/* Critères de vulnérabilité intrinsèque */
+/* Critères de vulnérabilité du milieu */
 var CRIT = {
   ESO: [
     { id: 'idpr', w: 25, label: 'Infiltration (IDPR)', sub: "IDPR recalculé : réseau théorique / réseau réel", unit: '', d: 0, raw: 'idpr', bp: [[0, 1], [500, 0.85], [1000, 0.5], [1500, 0.2], [2000, 0.05]] },
@@ -2003,39 +1986,22 @@ var CRIT = {
     { id: 'pente', w: 20, label: 'Pente', sub: 'Vitesse et capacité de transfert', unit: '%', d: 1, raw: 'slope', bp: [[0, 0.05], [2, 0.2], [5, 0.5], [10, 0.75], [15, 0.9], [25, 1]] },
     { id: 'dist', w: 25, label: 'Proximité des eaux de surface', sub: "Distance au cours d'eau (et au littoral)", unit: 'm', d: 0, raw: 'dWater', bp: [[0, 1], [50, 0.95], [100, 0.85], [250, 0.6], [500, 0.35], [1000, 0.15], [2000, 0.05]] },
     { id: 'sol', w: 15, label: 'Sol', sub: 'Aptitude au ruissellement, hydromorphie', raw: 'sol', table: 'sol', k: 1, needs: 'sols' },
-    { id: 'occ', w: 10, label: 'Occupation du sol', sub: 'Corine Land Cover 2018', raw: 'clc', table: 'clc', k: 0, needs: 'clc' },
+    { id: 'occ', w: 10, label: 'Occupation du sol', sub: 'Effet sur le ruissellement (Corine Land Cover 2018)', raw: 'clc', table: 'clc', k: 0, needs: 'clc' },
     { id: 'zh', w: 10, label: 'Zones saturées', sub: "Indice d'humidité (TWI) et zones humides probables", unit: '', d: 1, raw: 'twi', bp: [[4, 0.1], [6, 0.3], [8, 0.6], [10, 0.85], [12, 1]] }
   ]
 };
-var PRESS = {
-  ESO: [{ id: 'icpe', w: 45, label: 'Installations classées', sub: 'Régime, Seveso, IED, élevages, carrières' }, { id: 'step', w: 15, label: "Stations d'épuration", sub: 'Capacité nominale (EH)' }, { id: 'diff', w: 40, label: 'Pressions diffuses', sub: 'Cultures, élevage, urbanisation (CLC)' }],
-  ESU: [{ id: 'step', w: 40, label: "Stations d'épuration", sub: 'Capacité nominale (EH)' }, { id: 'icpe', w: 25, label: 'Installations classées', sub: 'Régime, Seveso, IED, élevages' }, { id: 'diff', w: 35, label: 'Pressions diffuses', sub: 'Cultures, élevage, urbanisation (CLC)' }]
-};
-var SYN = [{ id: 'V', w: 70, label: 'Vulnérabilité intrinsèque' }, { id: 'P', w: 30, label: 'Pressions' }];
+/* Cartes de résultat par compartiment : la note du milieu (critères pondérés), puis une sensibilité propre à un polluant */
+var OUTS = { ESO: ['V', 'N'], ESU: ['V', 'F'] };
 
 var S = {
-  cmp: 'ESO', ext: 'dep', out: 'G', cls: 'q', opac: 0.75, sigma: 1000, crit: null,
+  cmp: 'ESO', ext: 'dep', out: 'V', cls: 'q', opac: 0.75, crit: null,
   W: store('W') || {}, R: null
 };
 function wOf(cmp, kind, id, def) { var k = cmp + '.' + kind + '.' + id; return S.W[k] != null ? S.W[k] : def; }
 function setW(cmp, kind, id, v) { S.W[cmp + '.' + kind + '.' + id] = v; store('W', S.W); }
 
-/* ---------- Pondération des pressions ponctuelles ---------- */
-function icpeWeight(p, cmp) {
-  var reg = String(p.regime || ''), w = /autoris/i.test(reg) ? 1 : /enregistr/i.test(reg) ? 0.6 : /d[ée]clar/i.test(reg) ? 0.3 : /autre/i.test(reg) ? 0.25 : 0;
-  if (!w) return 0;
-  var sev = String(p.seveso || '');
-  if (/haut/i.test(sev)) w *= 2; else if (/bas/i.test(sev)) w *= 1.6;
-  if (p.ied) w *= 1.4;
-  if (p.prio) w *= 1.2;
-  if (p.bovins || p.porcs || p.volailles) w *= 1.2;
-  if (p.carriere) w *= cmp === 'ESO' ? 1.3 : 1.1;
-  if (p.eolienne && !p.industrie && !p.carriere) w *= 0.1;
-  var et = String(p.etat || '');
-  if (/cessation|r[ée]colement|arr[êe]t/i.test(et)) w *= 0.4; else if (/construction|projet/i.test(et)) w *= 0.5;
-  return w;
-}
-function stepWeight(p) { var eh = +p.CapaciteNom || +p.SomChrgMaxEntree || 50; var w = Math.log10(eh + 10) / 5; if (/non/i.test(String(p.MnConformiteAutosurveillance || ''))) w *= 1.2; return clamp(w, 0.1, 1.2); }
+/* Installations retenues pour l'affichage et les listes : tout sauf les sites sortis de la nomenclature */
+function isIcpe(p) { return !/non icpe/i.test(String(p.regime || '')); }
 
 /* ---------- Budget de calcul et emprise ---------- */
 // Nombre de pixels qu'un navigateur traite sans risque selon l'appareil
@@ -2186,35 +2152,6 @@ async function ensureData(R, steps) {
   if ($('useCarteaux').checked) await vec('carteaux', 'PPI / PPR — Cart\u2019Eaux (compte ARS)', function (d) { R.ppcM = rasterPolys(G, d, function () { return 1; }, new Uint8Array(G.N)); return fmtInt(d.length) + ' périmètres'; });
   // enjeux de protection : consultation seulement (listes et couches), aucun calcul de note
   if (R.dSea && !R.dSea16) { var ds = new Uint16Array(G.N); for (var q = 0; q < G.N; q++) ds[q] = Math.min(65535, Math.round(R.dSea[q])); R.dSea16 = ds; R.dSea = null; }
-  // pressions ponctuelles
-  st = steps.add('press', 'Pressions');
-  await computePressures(R);
-  st.ok();
-}
-
-async function splatDensity(R, feats, wFn) {
-  var G = R.G, g = new Float32Array(G.N), n = 0;
-  (feats || []).forEach(function (f) { var w = wFn(f.properties); if (!w) return; var c = f.geometry.coordinates, k = G.idx(c[0], c[1]); if (k >= 0) { g[k] += w; n++; } });
-  if (!n) return null;
-  var sig = S.sigma / G.ground;
-  var d = (await Work.run({ cmd: 'kernel', grid: g, w: G.w, h: G.h, sigmaPx: sig }, [g.buffer])).dens;
-  var out = new Uint8Array(G.N);
-  for (var i = 0; i < G.N; i++) out[i] = q8(1 - Math.exp(-1.2 * d[i]));
-  return out;
-}
-async function computePressures(R) {
-  var G = R.G;
-  R.pStep = await splatDensity(R, R.step, stepWeight);
-  R.pIcpeESO = await splatDensity(R, R.icpe, function (p) { return icpeWeight(p, 'ESO'); });
-  R.pIcpeESU = await splatDensity(R, R.icpe, function (p) { return icpeWeight(p, 'ESU'); });
-  if (R.clc) {
-    var raw = new Float32Array(G.N);
-    for (var i = 0; i < G.N; i++) { var g = String(R.clc[i]).slice(0, 2); raw[i] = CLC_DEF[g] ? clcVal(g, 1) : 0; }
-    var r = Math.max(1, Math.round(500 / G.ground));
-    var bl = (await Work.run({ cmd: 'blur', src: raw, w: G.w, h: G.h, r: r, valid: R.valid })).b;
-    R.pDiff = new Uint8Array(G.N); for (i = 0; i < G.N; i++) R.pDiff[i] = q8(bl[i]);
-  } else R.pDiff = null;
-  R.sigma = S.sigma;
 }
 
 /* ---------- Notes par critère ---------- */
@@ -2232,6 +2169,7 @@ function critScoreAt(R, c, i) {
   if (c.bp) {
     if (v == null || isNaN(v)) return NaN;
     var s = interp(c.bp, v);
+    if (c.id === 'zns' && gwDis(R)) { var rj = R.gwRej[i]; s *= 1 - (rj === rj ? rj : 1); }   // l'eau qui ressort aussitôt n'alimente pas la nappe
     if (c.id === 'zh' && R.zhp && R.zhp[i] > 0) s = Math.max(s, ZHP_SCORE[R.zhp[i]] || 0.55);
     if (c.id === 'zh' && gwZh(R) && R.gwSat[i] > 0 && R.gwSat[i] < 255) s = Math.max(s, 0.6 + 0.4 * R.gwSat[i] / 254);
     return s;
@@ -2260,46 +2198,50 @@ function computeScores(R, cmp) {
   });
   return out;
 }
-function pressArr(R, cmp, id) { return id === 'step' ? R.pStep : id === 'icpe' ? (cmp === 'ESO' ? R.pIcpeESO : R.pIcpeESU) : R.pDiff; }
-/* Poids effectifs : critères disponibles, pressions disponibles, synthèse */
+/* Sensibilité aux nitrates : l'inverse de la rétention (principe des cartes danoises, Højberg et al.).
+   Part des nitrates infiltrés qui a des chances de rejoindre l'eau : il faut que l'eau entre dans la nappe (1 − rejet sur place)
+   et qu'elle ne traverse pas de milieu dénitrifiant (sols engorgés, zones humides, alluvions, formations peu perméables).
+   Formule figée avant le contrôle sur l'Ille-et-Vilaine et le Calvados : ne pas la retoucher sans refaire ce contrôle. */
+var HYDRO = ['REDOXISOL', 'REDUCTISOL', 'HISTOSOL', 'PLANOSOL', 'PELOSOL', 'THALASSOSOL', 'SALISOL', 'VERTISOL', 'FLUVIOSOL'];
+function hydroShare(name) { var k = solKeys(name); return k.length ? k.filter(function (x) { return HYDRO.indexOf(x) >= 0; }).length / k.length : 0; }
+function denitAt(R, i, lut) {
+  var h = R.solIdx && R.solIdx[i] >= 0 ? (lut ? lut[R.solIdx[i]] : hydroShare(R.solFeats[R.solIdx[i]].properties.nom_sol_dominant)) : 0;
+  var z = R.zhp && R.zhp[i] > 0 ? 0.35 + 0.2 * R.zhp[i] : 0, k = R.gwCls[i], l = k === LITHO_IX.alluv ? 0.9 : k === LITHO_IX.imper ? 0.8 : 0;
+  return { v: Math.max(h, z, l), sol: h, zh: z, lit: l };
+}
+function nitrAt(R, i, lut) {
+  var rj = R.gwRej[i]; if (rj !== rj) rj = 1;
+  return (1 - rj) * Math.exp(-R.gwT[i] / 70) * (1 - 0.7 * denitAt(R, i, lut).v);
+}
+function outAvail(R, out) { return out === 'N' ? !!(R.gwRej && R.avail.sols === true) : true; }
+/* Critères disponibles et leurs poids */
 function weightsOf(R, cmp) {
   var sc = R.scores[cmp] || (R.scores[cmp] = computeScores(R, cmp));
-  var cs = CRIT[cmp].filter(function (c) { return sc[c.id] && wOf(cmp, 'c', c.id, c.w) > 0; }).map(function (c) { return { def: c, id: c.id, a: sc[c.id], w: wOf(cmp, 'c', c.id, c.w) }; });
-  var pr = PRESS[cmp].map(function (p) {
-    var ok = p.id === 'diff' ? R.avail.clc === true : R.avail[p.id] === true;
-    return { def: p, id: p.id, a: pressArr(R, cmp, p.id), w: ok ? wOf(cmp, 'p', p.id, p.w) : 0 };
-  }).filter(function (p) { return p.w > 0; });
-  var sw = {}; SYN.forEach(function (q) { sw[q.id] = wOf('all', 's', q.id, q.w); });
-  return { cs: cs, pr: pr, sw: sw };
+  return CRIT[cmp].filter(function (c) { return sc[c.id] && wOf(cmp, 'c', c.id, c.w) > 0; }).map(function (c) { return { def: c, id: c.id, a: sc[c.id], w: wOf(cmp, 'c', c.id, c.w) }; });
 }
 function computeIndices(R, cmp) {
-  var G = R.G, N = G.N;
-  var V = new Uint8Array(N).fill(255), P = new Uint8Array(N).fill(255), Gs = new Uint8Array(N).fill(255);
-  var W = weightsOf(R, cmp), cs = W.cs, pr = W.pr, sw = W.sw;
+  var N = R.G.N, V = new Uint8Array(N).fill(255), cs = weightsOf(R, cmp), nc = cs.length, ix = { V: V }, i, k;
   if (R.means) delete R.means[cmp];
   if (R.fac) Object.keys(R.fac).forEach(function (k) { if (k.indexOf(cmp) === 0) delete R.fac[k]; });
   if (R.brk) Object.keys(R.brk).forEach(function (k) { if (k.indexOf(cmp) === 0) delete R.brk[k]; });
-  var nc = cs.length, np = pr.length;
-  for (var i = 0; i < N; i++) {
+  for (i = 0; i < N; i++) {
     if (!R.dom[i]) continue;
-    var num = 0, den = 0, k, b;
+    var num = 0, den = 0, b;
     for (k = 0; k < nc; k++) { b = cs[k].a[i]; if (b !== 255) { num += cs[k].w * b; den += cs[k].w; } }
-    var v = den > 0 ? num / den / 254 : NaN;
-    num = 0; den = 0;
-    for (k = 0; k < np; k++) { b = pr[k].a ? pr[k].a[i] : 0; num += pr[k].w * b; den += pr[k].w; }
-    var p = den > 0 ? num / den / 254 : 0;
-    var t = 0, d = 0;
-    if (v === v) { t += sw.V * v; d += sw.V; }
-    t += sw.P * p; d += sw.P;
-    V[i] = q8(v); P[i] = q8(p); Gs[i] = q8(d > 0 ? t / d : NaN);
+    V[i] = q8(den > 0 ? num / den / 254 : NaN);
   }
+  if (cmp === 'ESO') {
+    ix.N = new Uint8Array(N).fill(255);
+    if (outAvail(R, 'N')) { var lut = R.solFeats.map(function (f) { return hydroShare(f.properties.nom_sol_dominant); }); for (i = 0; i < N; i++) if (R.dom[i]) ix.N[i] = q8(nitrAt(R, i, lut)); }
+  } else ix.F = R.scores.ESU.zh;   // sensibilité au phosphore : la note « zones saturées » seule
   R.idx = R.idx || {};
-  R.idx[cmp] = { V: V, P: P, G: Gs };
-  return R.idx[cmp];
+  return (R.idx[cmp] = ix);
 }
-/* Bornes de classes : quintiles du domaine ou seuils fixes */
+/* Bornes de classes : quintiles du domaine ou seuils fixes. La carte nitrates reste en seuils fixes :
+   40 % du territoire y dépasse 0,94, des quintiles sépareraient des secteurs presque identiques. */
+function quint(mode, out) { return mode === 'q' && out !== 'N'; }
 function breaksOf(arr, dom, mode, out) {
-  if (mode === 'f') return [0.2, 0.4, 0.6, 0.8];
+  if (!quint(mode, out)) return [0.2, 0.4, 0.6, 0.8];
   var vals = [], step = Math.max(1, Math.floor(arr.length / 400000));
   for (var i = 0; i < arr.length; i += step) { if (!dom[i]) continue; var v = gv(arr, i); if (v === v) vals.push(v); }
   if (vals.length < 10) return [0.2, 0.4, 0.6, 0.8];
@@ -2326,50 +2268,41 @@ function meansOf(R, cmp) {
   R.means = R.means || {};
   if (R.means[cmp]) return R.means[cmp];
   if (!R.idx || !R.idx[cmp]) computeIndices(R, cmp);
-  var W = weightsOf(R, cmp), ix = R.idx[cmp], m = { c: {}, p: {}, i: {} };
-  W.cs.forEach(function (q) { m.c[q.id] = meanU8(R, q.a); });
-  PRESS[cmp].forEach(function (p) { m.p[p.id] = meanU8(R, pressArr(R, cmp, p.id)); });
-  ['V', 'P', 'G'].forEach(function (k) { m.i[k] = meanU8(R, ix[k]); });
+  var ix = R.idx[cmp], m = { c: {}, i: {} };
+  weightsOf(R, cmp).forEach(function (q) { m.c[q.id] = meanU8(R, q.a); });
+  OUTS[cmp].forEach(function (k) { m.i[k] = meanU8(R, ix[k]); });
   R.means[cmp] = m;
   return m;
 }
-/* Liste des facteurs d'un indice affiché, avec leur coefficient dans cet indice */
-function factorList(R, cmp, out) {
-  var W = weightsOf(R, cmp), m = meansOf(R, cmp), L = [], sw = W.sw;
-  var tot = sw.V + sw.P || 1, Wc = 0, Wp = 0;
-  W.cs.forEach(function (q) { Wc += q.w; }); W.pr.forEach(function (q) { Wp += q.w; });
-  if ((out === 'V' || out === 'G') && Wc) W.cs.forEach(function (q) { L.push({ id: q.id, kind: 'c', label: q.def.label, a: q.a, k: (out === 'G' ? sw.V / tot : 1) * q.w / Wc, m: m.c[q.id] }); });
-  if ((out === 'P' || out === 'G') && Wp) W.pr.forEach(function (q) { L.push({ id: 'p_' + q.id, kind: 'p', label: q.def.label, a: q.a, k: (out === 'G' ? sw.P / tot : 1) * q.w / Wp, m: m.p[q.id] }); });
-  return L;
+/* Facteurs de la note du milieu, avec leur coefficient */
+function factorList(R, cmp) {
+  var W = weightsOf(R, cmp), m = meansOf(R, cmp), t = 0;
+  W.forEach(function (q) { t += q.w; });
+  return W.map(function (q) { return { id: q.id, label: q.def.label, a: q.a, k: q.w / t, m: m.c[q.id] }; });
 }
 /* Décomposition en un point : apport de chaque facteur à l'écart à la moyenne */
-function explainAt(R, cmp, out, i) {
-  var m = meansOf(R, cmp), ix = R.idx[cmp], L = factorList(R, cmp, out);
-  var val = V8(ix[out], i), mean = m.i[out];
+function explainAt(R, cmp, i) {
+  var m = meansOf(R, cmp), L = factorList(R, cmp), val = V8(R.idx[cmp].V, i), mean = m.i.V, ok = 0, sum = 0;
   // en un point où une donnée manque, les poids des critères restants sont renormalisés
-  var kc = 0, kcOk = 0;
-  L.forEach(function (q) { if (q.kind === 'c') { kc += q.k; if (q.a[i] !== 255) kcOk += q.k; } });
+  L.forEach(function (q) { if (q.a[i] !== 255) ok += q.k; });
   var f = L.map(function (q) {
-    var b = q.a ? q.a[i] : 0, s = b === 255 ? NaN : b / 254, k = q.k;
-    if (q.kind === 'c' && kcOk > 0) k = q.k * kc / kcOk;
-    return { id: q.id, kind: q.kind, label: q.label, s: s, m: q.m, k: k, dev: s === s ? k * (s - q.m) : 0 };
+    var b = q.a[i], s = b === 255 ? NaN : b / 254, k = ok > 0 ? q.k / ok : q.k, dev = s === s ? k * (s - q.m) : 0; sum += dev;
+    return { id: q.id, label: q.label, s: s, m: q.m, k: k, dev: dev };
   });
-  var sum = 0; f.forEach(function (q) { sum += q.dev; });
   return { val: val, mean: mean, f: f, other: (val - mean) - sum };
 }
 /* Carte des facteurs : pour chaque pixel, le facteur qui le tire le plus au-dessus de la moyenne */
-function computeFactorMap(R, cmp, out) {
+function computeFactorMap(R, cmp) {
   R.fac = R.fac || {};
-  var key = cmp + '.' + out;
+  var key = cmp;
   if (R.fac[key]) return R.fac[key];
-  var L = factorList(R, cmp, out), N = R.G.N, f = new Uint8Array(N).fill(255), nL = L.length;
+  var L = factorList(R, cmp), N = R.G.N, f = new Uint8Array(N).fill(255), nL = L.length;
   var cnt = new Float64Array(nL + 1), tot = 0;
   for (var i = 0; i < N; i++) {
     if (!R.dom[i]) continue;
     var best = -1, bv = 0.005;
     for (var k = 0; k < nL; k++) {
-      var a = L[k].a; if (!a) continue;
-      var b = a[i]; if (b === 255) continue;
+      var b = L[k].a[i]; if (b === 255) continue;
       var d = L[k].k * (b / 254 - L[k].m);
       if (d > bv) { bv = d; best = k; }
     }
@@ -2410,7 +2343,7 @@ var LITHO = [
     src: 'Unités imperméables BDLISA : nappe perchée ou sub-affleurante ; les forages qui les traversent captent souvent une nappe captive plus profonde (valeurs génériques)' }
 ];
 var LITHO_IX = {}; LITHO.forEach(function (c, k) { LITHO_IX[c.id] = k; });
-var GW = { zns: store('gwZns') !== false, zh: store('gwZh') !== false, cal: store('gwCal') !== false, dec: store('gwDec'), P: store('gwP') || {} };
+var GW = { zns: store('gwZns') !== false, zh: store('gwZh') !== false, cal: store('gwCal') !== false, dis: store('gwDis') !== false, dec: store('gwDec'), P: store('gwP') || {} };
 function gwPar(k) { var c = LITHO[k], o = GW.P[c.id] || {}; return { K: o.K != null ? o.K : c.K, b: o.b != null ? o.b : c.b, f: o.f != null ? o.f : c.f, ne: o.ne != null ? o.ne : c.ne }; }
 // porosités de drainage (fraction) par lithologie, pour les temps de séjour
 function gwNe() { return LITHO.map(function (c, k) { return gwPar(k).ne / 100; }); }
@@ -2472,8 +2405,9 @@ function gwRasters(R, brut) {
 async function runNappe(R) {
   if (!R || !R.runId) return;
   var G = R.G, P = gwRasters(R), z = R.z.slice();
-  var o = await Work.run({ cmd: 'nappe', runId: R.runId, z: z, K: P.K, b: P.b, p: P.p, a: P.a, cls: P.cls.slice(), dom: Uint8Array.from(R.dom) });
+  var o = await Work.run({ cmd: 'nappe', runId: R.runId, ne: gwNe(), z: z, K: P.K, b: P.b, p: P.p, a: P.a, cls: P.cls.slice(), dom: Uint8Array.from(R.dom) });
   gwSaisonOff(R);
+  R.gwRej = o.rej; R.gwT = o.T;
   R.gwDepth = o.depth; R.gwSat = o.sat; R.gwHead = o.head; R.gwErr = o.err; R.gwNet = o.net; R.gwK = P.K; R.gwCls = P.cls; R.gwVer = (R.gwVer || 0) + 1;
   var i, qs = new Float32Array(G.N); for (i = 0; i < G.N; i++) { var c8 = o.sat[i]; qs[i] = c8 > 0 && c8 < 255 ? c8 / 254 : NaN; } R.gwQs = qs;
   // accord avec les zones humides probables (OFB) : part sous 1 m de profondeur, dedans et dehors
@@ -2511,9 +2445,10 @@ async function gwSaison() {
     }
   } catch (e) { if (!stale()) { on(function (it) { layerStatus(it, 'échec du calcul', true); }); toast('Hautes et basses eaux : ' + e.message); } }
   var redo = stale(); SAIS.run = null; SAIS.again = false; if (b) b.textContent = 'Hautes et basses eaux'; gwUpdateCard();
-  if (redo && S.R && S.R.gwDepth && saisonLayers().some(function (it) { return it.on; })) gwSaison();
+  if (redo && S.R && S.R.gwDepth && (S.R === R || saisonLayers().some(function (it) { return it.on; }))) gwSaison();
 }
 function gwZns(R) { return GW.zns && R && R.gwDepth; }
+function gwDis(R) { return GW.dis && gwZns(R) && R.gwRej; }
 function gwZh(R) { return GW.zh && R && R.gwSat; }
 
 /* Lecture en un point (inspecteur) */
@@ -2688,7 +2623,7 @@ function initNappe() {
   };
   $('gwDecI').value = gwDec();
   $('gwDecI').addEventListener('change', function () { var v = parseFloat(String(this.value).replace(',', '.')); if (!(v === 0 || (v >= 2 && v <= 200))) { toast('Entre 2 et 200 m, ou 0 pour une perméabilité uniforme'); this.value = gwDec(); return; } GW.dec = v; store('gwDec', v); gwRecompute(); });
-  tog('gwZns', 'zns'); tog('gwZh', 'zh');
+  tog('gwZns', 'zns'); tog('gwDis', 'dis'); tog('gwZh', 'zh');
   $('gwCal').checked = GW.cal;
   $('gwCal').addEventListener('change', function () { GW.cal = this.checked; store('gwCal', GW.cal); gwRecompute(); });
   tb.addEventListener('change', function (e) {
@@ -2699,7 +2634,7 @@ function initNappe() {
     if (t.dataset.f === 'K') t.value = fmtSci(v);
     if (t.dataset.f === 'ne' && (v < 0.1 || v > 45)) { toast('La porosité de drainage doit être comprise entre 0,1 et 45 %'); return; }
     (GW.P[t.dataset.gw] = GW.P[t.dataset.gw] || {})[t.dataset.f] = v; store('gwP', GW.P);
-    if (t.dataset.f === 'ne') { ptRefresh(); if (S.R && S.R.gwHi) { gwSaisonOff(S.R); gwUpdateCard(); if (saisonLayers().some(function (it) { return it.on; })) gwSaison(); updateLegend(); } } else gwRecompute();  // la porosité ne change que les temps de séjour et le battement
+    gwRecompute();
   });
   $('gwReset').addEventListener('click', function () { if (S.R) S.R.gwMloc = null; GW.P = {}; store('gwP', GW.P); GW.dec = DEC0; store('gwDec', DEC0); $('gwDecI').value = DEC0; tb.innerHTML = gwTableHtml(); gwRecompute(); });
   $('gwCalib').addEventListener('click', async function () {
@@ -2730,11 +2665,17 @@ function initNappe() {
  * ====================================================================== */
 var RAMP = {
   V: ['#fef0d9', '#fdcc8a', '#fc8d59', '#e34a33', '#b30000'],
-  G: ['#fef0d9', '#fdcc8a', '#fc8d59', '#e34a33', '#b30000'],
-  P: ['#f2f0f7', '#cbc9e2', '#9e9ac8', '#756bb1', '#54278f']
+  N: ['#f2f0f7', '#cbc9e2', '#9e9ac8', '#756bb1', '#54278f'],
+  F: ['#edf8e9', '#bae4b3', '#74c476', '#31a354', '#006d2c']
 };
 var CLASS_LBL = ['Très faible', 'Faible', 'Moyenne', 'Forte', 'Très forte'];
-var OUT_LBL = { G: 'Vulnérabilité générale (synthèse)', V: 'Vulnérabilité intrinsèque', P: 'Pressions' };
+var OUT_LBL = { V: 'Vulnérabilité du milieu', N: 'Sensibilité aux nitrates', F: 'Sensibilité au phosphore' };
+var OUT_BTN = { V: 'Milieu', N: 'Nitrates', F: 'Phosphore' };
+var OUT_NOTE = {
+  V: 'Décrit le milieu : relief, sol, sous-sol, nappe, réseau hydrographique. <b>Elle ne prédit pas la qualité de l\u2019eau</b> : comparée aux analyses des rivières, elle ne suit ni les nitrates ni le phosphore.',
+  N: 'Où les nitrates qui s\u2019infiltrent ont le moins de chances d\u2019être éliminés en route. À part de cultures égale, elle va dans le même sens que les nitrates mesurés l\u2019hiver dans les rivières de la Manche, d\u2019Ille-et-Vilaine et du Calvados. <b>Le lien n\u2019est pas établi pour les captages.</b>',
+  F: 'Zones gorgées d\u2019eau, d\u2019où le phosphore dissous rejoint le plus facilement les cours d\u2019eau. Lien net avec les analyses des rivières de la Manche et du Calvados, <b>faible en Ille-et-Vilaine</b>. Ne vaut ni pour les nitrates (sens inverse) ni pour les pesticides.'
+};
 var CMP_LBL = { ESO: 'eaux souterraines', ESU: 'eaux superficielles' };
 function hex2rgb(h) { var n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
 function rampFn(stops) { // stops: [[v,'#hex'],…] → couleur continue
@@ -2839,15 +2780,16 @@ var CATALOG = [
   ] },
   { cat: 'Occupation du sol', items: [
     { id: 'clc', label: 'Corine Land Cover 2018', src: 'clc', poly: function (f) { return { stroke: false, fillColor: CLC_COL[f.properties.code_18] || '#ccc', fillOpacity: 1 }; }, op: 0.6,
-      name: function (p) { var g = String(p.code_18).slice(0, 2); return 'Code ' + p.code_18 + ' — ' + (CLC_DEF[g] ? CLC_DEF[g][2] : ''); },
-      legend: function () { return Object.keys(CLC_DEF).map(function (g) { return [CLC_COL[+(g + '1')] || CLC_COL[+(g + '0')] || '#ccc', CLC_DEF[g][2]]; }); } }
+      name: function (p) { var g = String(p.code_18).slice(0, 2); return 'Code ' + p.code_18 + ' — ' + (CLC_DEF[g] ? CLC_DEF[g][1] : ''); },
+      legend: function () { return Object.keys(CLC_DEF).map(function (g) { return [CLC_COL[+(g + '1')] || CLC_COL[+(g + '0')] || '#ccc', CLC_DEF[g][1]]; }); } }
   ] },
-  { cat: 'Pressions', items: [
+  { cat: 'Pressions (consultation)', items: [
+    { id: 'rpg', label: 'Cultures déclarées à la PAC (2023)', wmts: 'LANDUSE.AGRICULTURE2023', prod: 'IGN — RPG', op: 0.6 },
     { id: 'step', label: "Stations d'épuration (STEU)", src: 'step', pt: function (p) { var eh = +p.CapaciteNom || 50; return { radius: clamp(2 + Math.sqrt(eh) / 12, 3, 16), color: '#3a1f5d', weight: 1, fillColor: '#8e6bbf', fillOpacity: 0.8 }; },
       pop: function (p) { return '<h3>' + esc(p.NomOuvrageDepollution) + '</h3><table><tr><td>Capacité</td><td><b>' + fmtInt(+p.CapaciteNom || 0) + ' EH</b></td></tr><tr><td>Charge max. entrante</td><td>' + (p.SomChrgMaxEntree ? fmtInt(p.SomChrgMaxEntree) + ' EH' : '—') + '</td></tr><tr><td>Commune</td><td>' + esc(p.LbCommuneLocalisation || '') + '</td></tr><tr><td>Autosurveillance</td><td>' + esc(p.MnConformiteAutosurveillance || '—') + '</td></tr><tr><td>Code</td><td>' + esc(p.CdOuvrageDepollution) + '</td></tr></table>'; },
       legend: function () { return [['#8e6bbf', 'Taille selon la capacité (EH)', 1]]; } },
     { id: 'icpe', label: 'Installations classées (ICPE)', src: 'icpe', pt: function (p) { return { radius: /autoris/i.test(p.regime) ? 5.5 : 4, color: '#fff', weight: 1, fillColor: regCol(p.regime), fillOpacity: 0.95 }; },
-      filter: function (p) { return !/non icpe/i.test(String(p.regime || '')); },
+      filter: isIcpe,
       pop: function (p) { return '<h3>' + esc(p.nom) + '</h3><table><tr><td>Régime</td><td><b>' + esc(p.regime || '—') + '</b></td></tr><tr><td>Seveso</td><td>' + esc(p.seveso || '—') + '</td></tr><tr><td>IED</td><td>' + (p.ied ? 'oui' : 'non') + '</td></tr><tr><td>État</td><td>' + esc(p.etat || '—') + '</td></tr><tr><td>Commune</td><td>' + esc(p.commune || '') + '</td></tr></table>' + (p.aiot ? '<a href="https://www.georisques.gouv.fr/risques/installations/donnees/details/' + encodeURIComponent(p.aiot) + '" target="_blank" rel="noopener">Fiche Géorisques</a>' : ''); },
       legend: function () { return [['#b5432f', 'Autorisation', 1], ['#c98a3a', 'Enregistrement', 1], ['#cbab3d', 'Déclaration', 1], ['#8a8272', 'Autre ou inconnu', 1]]; } }
   ] },
@@ -2944,10 +2886,10 @@ function renderResult() {
   var arr = currentArray(); if (!arr) return;
   var br = S.crit ? [0.2, 0.4, 0.6, 0.8] : breaksOf(arr, R.dom, S.cls, S.out);
   S.breaks = br;
-  var facMode = S.fac && !S.crit, cv;
+  var facMode = S.fac && !S.crit && S.out === 'V', cv;
   if (facMode) {
     // teinte = facteur qui tire le plus la note au-dessus de la moyenne ; intensité = classe de l'indice
-    var FM = computeFactorMap(R, S.cmp, S.out), cols = FM.L.map(function (q) { return hex2rgb(FAC_COL[q.id] || '#888888'); }), none = hex2rgb(FAC_NONE);
+    var FM = computeFactorMap(R, S.cmp), cols = FM.L.map(function (q) { return hex2rgb(FAC_COL[q.id] || '#888888'); }), none = hex2rgb(FAC_NONE);
     var mix = function (c, t) { return [Math.round(255 - t * (255 - c[0])), Math.round(255 - t * (255 - c[1])), Math.round(255 - t * (255 - c[2]))]; };
     cv = canvasFrom(R.G, function (i) { if (!R.dom[i]) return null; var k = classOf(V8(arr, i), br); if (k < 0) return null; var f = FM.map[i]; return mix(f === 254 ? none : cols[f], FAC_T[k]); });
     S.facLeg = FM;
@@ -2962,12 +2904,12 @@ function renderResult() {
   overlay.setOpacity(S.opac);
   var c = S.crit ? CRIT[S.cmp].find(function (q) { return q.id === S.crit; }) : null;
   $('mtTitle').textContent = c ? 'Critère : ' + c.label : (facMode ? 'Facteurs explicatifs — ' : '') + OUT_LBL[S.out] + ' — ' + CMP_LBL[S.cmp];
-  $('mtSub').textContent = 'Maille ' + R.res + ' m · ' + (S.crit ? 'note de vulnérabilité 0–1' : (S.cls === 'q' ? 'classes en quintiles' : 'seuils fixes')) + ' · ' + (R.ext === 'dep' ? 'Manche' : 'vue actuelle');
+  $('mtSub').textContent = 'Maille ' + R.res + ' m · ' + (S.crit ? 'note 0–1' : (quint(S.cls, S.out) ? 'classes en quintiles' : 'seuils fixes')) + ' · ' + (R.ext === 'dep' ? 'Manche' : 'vue actuelle');
   updateLegend();
   if (typeof refreshTerritories === 'function') refreshTerritories();
   if (typeof refreshInspector === 'function') refreshInspector();
   if (typeof refreshParcelFiche === 'function') refreshParcelFiche();
-  var fb = $('facBtn'); if (fb) { fb.setAttribute('aria-pressed', facMode ? 'true' : 'false'); fb.disabled = !!S.crit; }
+  var fb = $('facBtn'); if (fb) { fb.setAttribute('aria-pressed', facMode ? 'true' : 'false'); fb.disabled = !!S.crit || S.out !== 'V'; }
 }
 
 /* ---------- Légende ---------- */
@@ -3017,8 +2959,7 @@ function updateLegend() {
  * valeur au survol, et explication des valeurs par leurs facteurs
  * ====================================================================== */
 var FAC_COL = {
-  idpr: '#2c7fb8', zns: '#6a51a3', sol: '#a0522d', aq: '#238b45', pente: '#c99a06', dist: '#d7301f', occ: '#f16913', zh: '#1d9a9a',
-  p_icpe: '#c51b7d', p_step: '#4f5bd5', p_diff: '#8c6d31'
+  idpr: '#2c7fb8', zns: '#6a51a3', sol: '#a0522d', aq: '#238b45', pente: '#c99a06', dist: '#d7301f', occ: '#f16913', zh: '#1d9a9a'
 };
 var FAC_NONE = '#d9d6cc', FAC_T = [0.3, 0.48, 0.66, 0.84, 1];
 var COARSE = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
@@ -3088,7 +3029,7 @@ function critDesc(R, c, i) {
   var v = critRaw(R, c, i);
   switch (c.id) {
     case 'idpr': return v !== v ? ['—', ''] : ['IDPR ' + fmtNum(v, 0), v < 500 ? 'infiltration nettement dominante' : v < 1000 ? 'infiltration dominante' : v < 1500 ? 'ruissellement dominant' : 'ruissellement nettement dominant'];
-    case 'zns': if (gwZns(R)) return v !== v ? ['—', ''] : [fmtNum(v, 1) + ' m de profondeur (nappe modélisée)', v < 1 ? 'nappe affleurante ou sub-affleurante' : v < 3 ? 'nappe très proche de la surface' : v < 8 ? 'nappe proche de la surface' : v < 15 ? 'zone non saturée moyenne' : 'zone non saturée épaisse'];
+    case 'zns': if (gwZns(R)) return v !== v ? ['—', ''] : [fmtNum(v, 1) + ' m de profondeur (nappe modélisée)', gwDis(R) && R.gwRej[i] >= 0.5 ? 'la nappe ressort ici : ' + fmtNum(100 * R.gwRej[i], 0) + ' % de l\u2019eau infiltrée revient aussitôt en surface, note réduite d\u2019autant' : v < 1 ? 'nappe affleurante ou sub-affleurante' : v < 3 ? 'nappe très proche de la surface' : v < 8 ? 'nappe proche de la surface' : v < 15 ? 'zone non saturée moyenne' : 'zone non saturée épaisse'];
       return v !== v ? ['—', ''] : [fmtNum(v, 1) + ' m au-dessus du drain', v < 2 ? 'nappe probablement affleurante ou très proche' : v < 5 ? 'nappe proche de la surface' : v < 10 ? 'zone non saturée moyenne' : v < 20 ? 'zone non saturée épaisse' : 'zone non saturée très épaisse'];
     case 'pente': return v !== v ? ['—', ''] : [fmtNum(v, 1) + ' %', 'pente ' + (v < 2 ? 'très faible' : v < 5 ? 'faible' : v < 10 ? 'moyenne' : v < 15 ? 'forte' : 'très forte')];
     case 'dist': return v !== v ? ['—', ''] : [fmtDist(v), 'du cours d\u2019eau' + ($('seaWater').checked ? ' ou du littoral' : '') + ' le plus proche'];
@@ -3104,30 +3045,63 @@ function critDesc(R, c, i) {
       return [v.LibelleEH, [NAT[v.NatureEH], THEME[v.ThemeEH], MIL[v.MilieuEH], ETAT[v.EtatEH]].filter(Boolean).join(', ')];
     case 'occ':
       if (!v) return ['non renseigné', ''];
-      return ['CLC ' + v, (CLC_DEF[String(v).slice(0, 2)] || [, , ''])[2]];
+      return ['CLC ' + v, (CLC_DEF[String(v).slice(0, 2)] || [, ''])[1]];
   }
   return [fmtNum(v, c.d), ''];
 }
 
 /* ---------- Pressions et enjeux autour du point ---------- */
-function nearbySources(R, cmp, lon, lat) {
-  var sig = R.sigma || S.sigma, lim = 3 * sig, out = [], tot = 0;
-  var dLat = lim / 111320, dLon = lim / (111320 * Math.cos(lat * Math.PI / 180));
-  var add = function (type, feats, wFn, name, det) {
-    (feats || []).forEach(function (f) {
-      var p = f.properties, w = wFn(p); if (!w) return;
-      var c = f.geometry.coordinates;
-      if (Math.abs(c[0] - lon) > dLon || Math.abs(c[1] - lat) > dLat) return;
-      var d = haversine(lat, lon, c[1], c[0]); if (d > lim) return;
-      var k = w * Math.exp(-d * d / (2 * sig * sig)); tot += k;
-      out.push({ type: type, name: name(p), det: det(p), d: d, w: w, k: k });
-    });
+var NEAR_M = 1000;
+function icpeDet(p) { return [p.regime, p.seveso && !/non/i.test(p.seveso) ? 'Seveso ' + p.seveso : '', p.ied ? 'IED' : '', /cessation|r[ée]colement|arr[êe]t/i.test(String(p.etat || '')) ? p.etat : ''].filter(Boolean).join(' · '); }
+function nearbySources(R, distOf) {
+  var out = [];
+  var add = function (type, feats, ok, name, det) {
+    (feats || []).forEach(function (f) { var p = f.properties; if (!ok(p)) return; var c = f.geometry.coordinates, d = distOf(c[0], c[1]); if (d <= NEAR_M) out.push({ type: type, name: name(p), det: det(p), d: d }); });
   };
-  if (R.avail.icpe) add('ICPE', R.icpe, function (p) { return icpeWeight(p, cmp); }, function (p) { return p.nom || 'Installation'; }, function (p) { return [p.regime, p.seveso && !/non/i.test(p.seveso) ? 'Seveso ' + p.seveso : '', p.ied ? 'IED' : ''].filter(Boolean).join(' · '); });
-  if (R.avail.step) add('STEU', R.step, stepWeight, function (p) { return p.NomOuvrageDepollution || 'Station'; }, function (p) { return fmtInt(+p.CapaciteNom || 0) + ' EH'; });
-  out.sort(function (a, b) { return b.k - a.k; });
-  out.forEach(function (q) { q.share = tot ? q.k / tot : 0; });
-  return out;
+  if (R.avail.icpe) add('ICPE', R.icpe, isIcpe, function (p) { return p.nom || 'Installation'; }, icpeDet);
+  if (R.avail.step) add('STEU', R.step, function () { return true; }, function (p) { return p.NomOuvrageDepollution || 'Station'; }, function (p) { return fmtInt(+p.CapaciteNom || 0) + ' EH'; });
+  return out.sort(function (a, b) { return a.d - b.d; });
+}
+function sourcesHtml(R, src, where) {
+  var n = function (t) { return src.filter(function (q) { return q.type === t; }).length; }, a = n('ICPE'), b = n('STEU'), miss = [], t = [];
+  if (!R.avail.icpe) miss.push('installations classées'); if (!R.avail.step) miss.push('stations d\u2019épuration');
+  if (R.avail.icpe) t.push(a ? a + ' installation' + (a > 1 ? 's classées' : ' classée') : 'aucune installation classée');
+  if (R.avail.step) t.push(b ? b + ' station' + (b > 1 ? 's' : '') + ' d\u2019épuration' : 'aucune station d\u2019épuration');
+  var h = '';
+  if (t.length) { var s = t.join(' et ') + ' à moins de ' + fmtDist(NEAR_M) + where + '.'; h += '<p class="why"><b>' + s.charAt(0).toUpperCase() + s.slice(1) + '</b></p>'; }
+  if (miss.length) h += '<p class="note warn">Donnée indisponible : ' + miss.join(', ') + '.</p>';
+  if (src.length) h += '<table class="src">' + src.slice(0, 8).map(function (q) { return '<tr><td><span class="kd ' + q.type.toLowerCase() + '">' + q.type + '</span></td><td>' + esc(q.name) + '<br><small>' + esc(q.det) + '</small></td><td>' + (q.d ? fmtDist(q.d) : 'sur place') + '</td></tr>'; }).join('') + '</table>' + (src.length > 8 ? '<p class="hint">… et ' + (src.length - 8) + ' autre(s).</p>' : '');
+  return h;
+}
+/* Occupation du sol autour d'un point (Corine Land Cover), en parts de surface */
+function clcAround(R, i) {
+  if (!R.clc) return '';
+  var G = R.G, r = Math.round(NEAR_M / G.ground), x0 = i % G.w, y0 = (i - x0) / G.w, cnt = {}, n = 0, st = Math.max(1, Math.floor(r / 40));
+  for (var y = Math.max(0, y0 - r); y <= Math.min(G.h - 1, y0 + r); y += st) for (var x = Math.max(0, x0 - r); x <= Math.min(G.w - 1, x0 + r); x += st) {
+    if ((x - x0) * (x - x0) + (y - y0) * (y - y0) > r * r) continue; var g = String(R.clc[y * G.w + x]).slice(0, 2); if (!CLC_DEF[g]) continue; cnt[g] = (cnt[g] || 0) + 1; n++;
+  }
+  var L = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; }).filter(function (g) { return cnt[g] / n >= 0.05; }).slice(0, 4);
+  return L.length ? '<p class="hint">Occupation du sol dans ce rayon : ' + L.map(function (g) { return esc(CLC_DEF[g][1].toLowerCase()) + ' ' + fmtNum(100 * cnt[g] / n, 0) + ' %'; }).join(', ') + ' (Corine Land Cover 2018).</p>' : '';
+}
+/* Ce qui explique la sensibilité à un polluant en un point */
+function sensHtml(R, cmp, i) {
+  var out = OUTS[cmp][1], v = V8(R.idx[cmp][out], i), h = '<section><h3>' + OUT_LBL[out] + ' <small>' + fmtNum(v, 2) + '</small></h3>';
+  if (!outAvail(R, out)) return h + '<p class="note warn">Carte non calculée : la nappe modélisée ou les sols manquent.</p></section>';
+  var row = function (a, b, c) { return '<tr><td><b>' + a + '</b><br><small>' + b + '</small></td><td>' + c + '</td></tr>'; };
+  h += '<table class="cr">';
+  if (out === 'N') {
+    var rj = R.gwRej[i], d = denitAt(R, i), t = Math.exp(-R.gwT[i] / 70); if (rj !== rj) rj = 1;
+    var why = d.v < 0.05 ? 'aucun signe de milieu engorgé' : d.lit === d.v ? 'terrain ' + (R.gwCls[i] === LITHO_IX.alluv ? 'alluvial' : 'peu perméable') : d.zh === d.v ? 'zone humide probable' : 'sol engorgé une partie de l\u2019année';
+    h += row('Eau infiltrée qui rejoint la nappe', rj > 0.5 ? 'la nappe déborde ici : le reste ressort aussitôt en surface' : 'le reste ressort aussitôt en surface', fmtNum(100 * (1 - rj), 0) + ' %');
+    h += row('Élimination naturelle des nitrates', why, d.v < 0.05 ? 'faible' : d.v < 0.6 ? 'moyenne' : 'forte') ;
+    h += '</table><p class="hint">Note = part qui rejoint la nappe (' + fmtNum(1 - rj, 2) + ') × part non éliminée (' + fmtNum(1 - 0.7 * d.v, 2) + ') × effet du trajet souterrain (' + (t === t ? fmtNum(t, 2) : '—') + '). ' + OUT_NOTE.N + '</p>';
+  } else {
+    var z = CRIT.ESU.find(function (c) { return c.id === 'zh'; }), q = critDesc(R, z, i), s = R.gwSat ? R.gwSat[i] : 0;
+    h += row('Humidité du relief', esc(q[1]), esc(q[0]));
+    if (gwZh(R)) h += row('Nappe affleurante', 'part de l\u2019eau souterraine qui ressort ici', s === 255 ? 'cours d\u2019eau' : s > 0 ? fmtNum(100 * s / 254, 0) + ' %' : 'non');
+    h += '</table><p class="hint">' + OUT_NOTE.F + '</p>';
+  }
+  return h + '</section>';
 }
 // v ne sert qu'à trier la liste et à écarter ce qui est loin
 function enjeuxAt(R, cmp, i, lon, lat) {
@@ -3166,14 +3140,13 @@ function divBars(f, other) {
   var rows = f.slice().filter(function (q) { return Math.abs(q.dev) >= 0.005; }).sort(function (a, b) { return b.dev - a.dev; });
   // les petits apports et l'effet des données manquantes restent visibles, pour que la somme des barres donne l'écart total
   var small = 0; f.forEach(function (q) { if (Math.abs(q.dev) < 0.005) small += q.dev; });
-  if (Math.abs(small) >= 0.005) rows.push({ label: 'Autres facteurs (chacun < 0,005)', dev: small, kind: 'x' });
-  if (Math.abs(other) >= 0.005) rows.push({ label: 'Données manquantes, arrondis', dev: other, kind: 'x' });
+  if (Math.abs(small) >= 0.005) rows.push({ label: 'Autres facteurs (chacun < 0,005)', dev: small });
+  if (Math.abs(other) >= 0.005) rows.push({ label: 'Données manquantes, arrondis', dev: other });
   if (!rows.length) return '<p class="hint">Tous les facteurs sont proches de la moyenne de la zone.</p>';
   var mx = Math.max.apply(null, rows.map(function (q) { return Math.abs(q.dev); })) || 1;
-  var grp = { c: 'milieu', p: 'pression' };
   return '<div class="div">' + rows.map(function (q) {
     var w = Math.round(48 * Math.abs(q.dev) / mx), pos = q.dev > 0;
-    return '<div class="dr"><span class="dl">' + esc(q.label) + (S.out === 'G' && grp[q.kind] ? ' <i>' + grp[q.kind] + '</i>' : '') + '</span><span class="db"><i class="' + (pos ? 'up' : 'dn') + '" style="width:' + w + '%;' + (pos ? 'left:50%' : 'right:50%') + '"></i></span><span class="dv ' + (pos ? 'up' : 'dn') + '">' + sgn(q.dev) + '</span></div>';
+    return '<div class="dr"><span class="dl">' + esc(q.label) + '</span><span class="db"><i class="' + (pos ? 'up' : 'dn') + '" style="width:' + w + '%;' + (pos ? 'left:50%' : 'right:50%') + '"></i></span><span class="dv ' + (pos ? 'up' : 'dn') + '">' + sgn(q.dev) + '</span></div>';
   }).join('') + '</div>';
 }
 function sentence(name, ex) {
@@ -3189,27 +3162,22 @@ function sentence(name, ex) {
 function analysisHtml(R, i, lon, lat) {
   var cmp = S.cmp; if (!R.idx || !R.idx[cmp]) computeIndices(R, cmp);
   var ix = R.idx[cmp], m = meansOf(R, cmp), h = '';
-  // 1. Les trois indices
+  // 1. Les notes
   h += '<section><h3>Résultat en ce point <small>' + esc(CMP_LBL[cmp]) + '</small></h3><table class="ix">';
-  [['G', 'Synthèse'], ['V', 'Vulnérabilité intrinsèque'], ['P', 'Pressions']].forEach(function (q) {
-    var v = V8(ix[q[0]], i), k = classOf(v, brk(R, cmp, q[0]));
+  OUTS[cmp].forEach(function (o) {
+    var q = [o, OUT_LBL[o]], v = V8(ix[q[0]], i), k = classOf(v, brk(R, cmp, q[0]));
     h += '<tr data-out="' + q[0] + '"' + (!S.crit && S.out === q[0] ? ' class="cur"' : '') + '><td>' + q[1] + '<br><small>moyenne de la zone ' + fmtNum(m.i[q[0]], 2) + '</small></td><td>' + bar(v, RAMP[q[0]][3]) + ' <b>' + fmtNum(v, 2) + '</b></td><td>' + tag(k, q[0]) + '</td></tr>';
   });
-  h += '</table><p class="hint">Cliquez une ligne pour afficher cette carte. Classes : ' + (S.cls === 'q' ? 'quintiles de la zone calculée' : 'seuils fixes') + '.</p></section>';
+  h += '</table><p class="hint">Cliquez une ligne pour afficher cette carte. Classes : ' + (S.cls === 'q' ? (cmp === 'ESO' ? 'quintiles de la zone calculée pour le milieu, seuils fixes pour les nitrates' : 'quintiles de la zone calculée') : 'seuils fixes') + '.</p></section>';
   h += '<section id="flowSec">' + flowHtml() + '</section>';
   h += '<section id="ptSec">' + ptHtml() + '</section>';
   // 2. Pourquoi cette valeur ?
-  var out = S.crit ? 'V' : S.out;
-  h += '<section><h3>Pourquoi cette valeur ?</h3>';
-  {
-    var ex = explainAt(R, cmp, out, i);
-    h += sentence(out === 'G' ? 'Synthèse' : out === 'V' ? 'Vulnérabilité intrinsèque' : 'Pressions', ex);
-    h += divBars(ex.f, ex.other);
-    h += '<p class="hint">Écart à la moyenne de la zone calculée, en points de note : chaque barre vaut poids × (note en ce point − note moyenne). Leur somme donne l\u2019écart total.</p>';
-  }
-  h += '</section>';
+  var ex = explainAt(R, cmp, i), sens = sensHtml(R, cmp, i);
+  var why = '<section><h3>Pourquoi cette valeur ? <small>milieu</small></h3>' + sentence('Vulnérabilité du milieu', ex) + divBars(ex.f, ex.other) +
+    '<p class="hint">Écart à la moyenne de la zone calculée, en points de note : chaque barre vaut poids × (note en ce point − note moyenne). Leur somme donne l\u2019écart total.</p></section>';
+  h += S.out === 'V' || S.crit ? why + sens : sens + why;
   // 3. Critères mesurés
-  var exV = explainAt(R, cmp, 'V', i), kOf = {}; exV.f.forEach(function (q) { kOf[q.id] = q.k; });
+  var kOf = {}; ex.f.forEach(function (q) { kOf[q.id] = q.k; });
   h += '<section><h3>Ce que mesurent les critères</h3><table class="cr">';
   CRIT[cmp].forEach(function (c) {
     var d = critDesc(R, c, i), sc = R.scores[cmp] && R.scores[cmp][c.id] ? V8(R.scores[cmp][c.id], i) : NaN;
@@ -3217,16 +3185,8 @@ function analysisHtml(R, i, lon, lat) {
   });
   h += '</table><p class="hint">Note de 0 (protégé) à 1 (très vulnérable), selon les barèmes de l\u2019onglet Analyse.</p></section>';
   h += gwHtml(R, i);
-  // 4. Pressions à proximité
-  var src = nearbySources(R, cmp, lon, lat), pd = R.pDiff ? V8(R.pDiff, i) : NaN;
-  h += '<section><h3>Pressions à proximité <small>note ' + fmtNum(V8(ix.P, i), 2) + '</small></h3>';
-  if (src.length) {
-    h += '<table class="src">' + src.slice(0, 6).map(function (q) { return '<tr><td><span class="kd ' + q.type.toLowerCase() + '">' + q.type + '</span></td><td>' + esc(q.name) + '<br><small>' + esc(q.det) + ' · ' + fmtDist(q.d) + '</small></td><td>' + bar(q.share, q.type === 'ICPE' ? '#c51b7d' : '#4f5bd5') + '<br><small>' + fmtNum(100 * q.share, 0) + ' %</small></td></tr>'; }).join('') + '</table>';
-    if (src.length > 6) h += '<p class="hint">… et ' + (src.length - 6) + ' autre(s) source(s) à moins de ' + fmtDist(3 * (R.sigma || S.sigma)) + '.</p>';
-    h += '<p class="hint">Part de chaque source dans la pression ponctuelle reçue ici (poids de la source × décroissance avec la distance, rayon ' + fmtDist(R.sigma || S.sigma) + ').</p>';
-  } else h += '<p class="hint">Aucune installation classée ni station d\u2019épuration à moins de ' + fmtDist(3 * (R.sigma || S.sigma)) + '.</p>';
-  if (pd === pd) h += '<p class="why">Pression diffuse (occupation du sol dans un rayon de 500 m) : <b>' + fmtNum(pd, 2) + '</b>' + (R.clc && R.clc[i] ? ' — au point : ' + esc((CLC_DEF[String(R.clc[i]).slice(0, 2)] || [, , ''])[2].toLowerCase()) : '') + '.</p>';
-  h += '</section>';
+  // 4. Pressions : des faits, pas de note
+  h += '<section><h3>Pressions à proximité <small>pour information</small></h3>' + sourcesHtml(R, nearbySources(R, function (x, y) { return haversine(lat, lon, y, x); }), '') + clcAround(R, i) + '<p class="hint">Elles n\u2019entrent dans aucun calcul.</p></section>';
   // 5. Enjeux
   h += '<section><h3>Enjeux de protection <small>pour information</small></h3>' + enjeuxHtml(enjeuxAt(R, cmp, i, lon, lat)) + '<p class="hint">Ils n\u2019entrent dans aucun calcul.</p></section>';
   return h;
@@ -3237,8 +3197,6 @@ function enjeuxHtml(en) {
 }
 function objHtml(hit) {
   var it = hit.it, p = hit.f.properties, h = '<div class="obj"><div class="ot">' + esc(it.label) + '</div>' + (it.pop ? it.pop(p) : '<h3>' + esc(ptName(it, p)) + '</h3>');
-  if (it.id === 'icpe') { var w = icpeWeight(p, S.cmp); h += '<div class="ow">' + (w ? 'Poids dans les pressions (' + esc(CMP_LBL[S.cmp]) + ') : <b>' + fmtNum(w, 2) + '</b>' : 'Non comptée dans les pressions') + '</div>'; }
-  if (it.id === 'step') h += '<div class="ow">Poids dans les pressions : <b>' + fmtNum(stepWeight(p), 2) + '</b></div>';
   return h + '</div>';
 }
 function renderInspector(keepScroll) {
@@ -3276,8 +3234,8 @@ function readout(R, i) {
     return '<b>' + esc(c.label) + ' : ' + fmtNum(V8(sc, i), 2) + '</b><br>' + esc(d[0]);
   }
   var v = V8(R.idx[cmp][S.out], i), k = classOf(v, brk(R, cmp, S.out)), t = '<b>' + esc(OUT_LBL[S.out]) + ' : ' + fmtNum(v, 2) + '</b> ' + (k >= 0 ? CLASS_LBL[k].toLowerCase() : '');
-  if (S.fac) {
-    var FM = computeFactorMap(R, cmp, S.out), f = FM.map[i];
+  if (S.fac && S.out === 'V') {
+    var FM = computeFactorMap(R, cmp), f = FM.map[i];
     t += '<br>' + (f === 254 ? 'Aucun facteur au-dessus de la moyenne' : 'Facteur dominant : ' + esc(FM.L[f].label));
   }
   return t;
@@ -3332,7 +3290,7 @@ function initInspector() {
   $('inspClose').addEventListener('click', closeInspector);
   document.addEventListener('click', function (e) {
     var tr = e.target.closest('.insx tr[data-out]'); if (!tr) return;
-    S.out = tr.dataset.out; S.crit = null; setPressed('outSeg', 'data-out', S.out); buildCritList(); renderResult(); renderSummary();
+    setOut(tr.dataset.out);
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { if (PARC.on) parcStop(); else if (INS.ll) closeInspector(); } });
 }
@@ -3411,9 +3369,9 @@ function postFlow(R, f) {
   }
   // pressions situées dans le bassin amont, avec la part de leur ruissellement qui atteint le point
   var cb = f.fbox, partOf = function (q) { var ll = q.geometry.coordinates, i = G.idx(ll[0], ll[1]); if (i < 0) return 0; var x = i % w, y = (i - x) / w; x -= cb[0]; y -= cb[1]; return x >= 0 && y >= 0 && x < cb[2] && y < cb[3] ? f.fq[y * cb[2] + x] / 255 : 0; };
-  var inUp = function (arr, wf) { var o2 = []; (arr || []).forEach(function (q) { var p = partOf(q); if (p >= f.thr && wf(q) > 0) o2.push({ q: q, p: p }); }); return o2.sort(function (a, b) { return b.p - a.p; }); };
-  out.icpe = inUp(R.icpe, function (q) { return icpeWeight(q.properties, S.cmp); });
-  out.step = inUp(R.step, function (q) { return stepWeight(q.properties); });
+  var inUp = function (arr, wf) { var o2 = []; (arr || []).forEach(function (q) { var p = partOf(q); if (p >= f.thr && wf(q)) o2.push({ q: q, p: p }); }); return o2.sort(function (a, b) { return b.p - a.p; }); };
+  out.icpe = inUp(R.icpe, function (q) { return isIcpe(q.properties); });
+  out.step = inUp(R.step, function () { return true; });
   // enjeux traversés par le couloir
   var ppe = {}, aac = {}, tested = 0;
   for (var j = 0; j < f.cor.length && tested < 400; j++) {
@@ -3468,12 +3426,12 @@ function flowHtml() {
   h += '<table class="cr"><tr><td><b>Bassin versant amont</b><br><small>mailles dont au moins la moitié du ruissellement atteint le point</small></td><td><b>' + fmtArea(f.area) + '</b></td></tr>';
   h += '<tr><td>Frange d\u2019incertitude<br><small>au moins ' + pc + ' du ruissellement atteint le point</small></td><td>' + fmtArea(f.areaEnv) + '</td></tr>';
   h += '<tr><td>Aire contributive<br><small>somme des surfaces × part qui atteint le point · une seule direction (D8) : ' + fmtArea(f.areaD8) + '</small></td><td>' + fmtArea(f.areaEff) + '</td></tr>';
-  if (f.areaEff > 4 * R.res * R.res) h += '<tr><td>Vulnérabilité intrinsèque moyenne du bassin<br><small>pondérée par la part qui atteint le point · synthèse ' + fmtNum(mean('G'), 2) + '</small></td><td>' + bar(mean('V'), RAMP.V[3]) + ' ' + fmtNum(mean('V'), 2) + '</td></tr>';
+  if (f.areaEff > 4 * R.res * R.res) h += '<tr><td>Vulnérabilité du milieu, moyenne du bassin<br><small>pondérée par la part qui atteint le point · ' + OUT_LBL[OUTS[S.cmp][1]].toLowerCase() + ' ' + fmtNum(mean(OUTS[S.cmp][1]), 2) + '</small></td><td>' + bar(mean('V'), RAMP.V[3]) + ' ' + fmtNum(mean('V'), 2) + '</td></tr>';
   h += '<tr><td>Pressions dans le bassin<br><small>au moins ' + pc + ' de leur ruissellement atteint le point</small></td><td>' + fmtInt(o.icpe.length) + ' ICPE · ' + fmtInt(o.step.length) + ' STEU</td></tr></table>';
   if (!f.kahnOk) h += '<p class="note warn">Tri topologique incomplet : relief incohérent dans ce secteur, résultat à vérifier.</p>';
   if (f.trunc) h += '<p class="note warn">Le bassin déborde de la zone calculée : la surface indiquée est un minimum. Calculez la Manche entière, ou une vue plus large, pour le bassin complet.</p>';
-  var top = o.icpe.map(function (e) { return { t: 'ICPE', n: e.q.properties.nom, p: e.p, w: icpeWeight(e.q.properties, S.cmp) * e.p }; }).concat(o.step.map(function (e) { return { t: 'STEU', n: e.q.properties.NomOuvrageDepollution, p: e.p, w: stepWeight(e.q.properties) * e.p }; })).sort(function (a, b) { return b.w - a.w; }).slice(0, 4);
-  if (top.length) h += '<p class="hint" style="margin-top:4px">Principales : ' + top.map(function (q) { return '<span class="kd ' + q.t.toLowerCase() + '">' + q.t + '</span> ' + esc(q.n || '?') + ' (' + fmtNum(100 * q.p, 0) + ' %)'; }).join(' · ') + '</p>';
+  var top = o.icpe.map(function (e) { return { t: 'ICPE', n: e.q.properties.nom, p: e.p }; }).concat(o.step.map(function (e) { return { t: 'STEU', n: e.q.properties.NomOuvrageDepollution, p: e.p }; })).sort(function (a, b) { return b.p - a.p; }).slice(0, 4);
+  if (top.length) h += '<p class="hint" style="margin-top:4px">Les plus reliées au point : ' + top.map(function (q) { return '<span class="kd ' + q.t.toLowerCase() + '">' + q.t + '</span> ' + esc(q.n || '?') + ' (' + fmtNum(100 * q.p, 0) + ' %)'; }).join(' · ') + '</p>';
   // trajet aval
   var t = [];
   if (o.dRiv === 0) t.push('Le point est sur un cours d\u2019eau' + (o.river ? ' (« ' + esc(o.river) + ' »)' : '') + '.');
@@ -3588,8 +3546,8 @@ function ptPost(R, o) {
     out.lith = Object.keys(lit).map(function (k2) { return { label: k2, share: lit[k2] / n }; }).sort(function (a, b) { return b.share - a.share; });
     out.near = near / n;
     var bx = o.box, orig = o.orig, inZone = function (f) { var ll = f.geometry.coordinates, i = G.idx(ll[0], ll[1]); if (i < 0) return 0; var x = i % w, y = (i - x) / w; x -= bx[0]; y -= bx[1]; return x >= 0 && y >= 0 && x < bx[2] && y < bx[3] ? orig[y * bx[2] + x] : 0; };
-    out.icpe = (R.icpe || []).filter(function (f) { return inZone(f) > 0 && icpeWeight(f.properties, 'ESO') > 0; });
-    out.step = (R.step || []).filter(function (f) { return inZone(f) > 0 && stepWeight(f.properties) > 0; });
+    out.icpe = (R.icpe || []).filter(function (f) { return inZone(f) > 0 && isIcpe(f.properties); });
+    out.step = (R.step || []).filter(function (f) { return inZone(f) > 0; });
   }
   // trajets gardés pour l'animation : positions des centres de mailles et temps cumulés
   out.paths = o.paths.map(function (pa, q) {
@@ -3927,16 +3885,16 @@ function refreshParcelFiche() {
   var stat = function (a) { var s = 0, n = 0, mx = -1; I.forEach(function (i) { var v = V8(a, i); if (v === v) { s += v; n++; if (v > mx) mx = v; } }); return [n ? s / n : NaN, mx < 0 ? NaN : mx]; };
   if (R.res >= 75 && parcArea() < R.res * R.res * 4) h += '<p class="note warn">La sélection couvre moins de quatre mailles de ' + R.res + ' m : relancez à 25 m sur ce secteur pour un résultat plus fin.</p>';
   h += '<table class="ix">';
-  [['G', 'Synthèse'], ['V', 'Vulnérabilité intrinsèque'], ['P', 'Pressions']].forEach(function (q) {
-    var st = stat(ix[q[0]]), k = classOf(st[0], brk(R, cmp, q[0]));
+  OUTS[cmp].forEach(function (o) {
+    var q = [o, OUT_LBL[o]], st = stat(ix[q[0]]), k = classOf(st[0], brk(R, cmp, q[0]));
     h += '<tr data-out="' + q[0] + '"' + (!S.crit && S.out === q[0] ? ' class="cur"' : '') + '><td>' + q[1] + '<br><small>max. ' + fmtNum(st[1], 2) + ' · moyenne de la zone ' + fmtNum(m.i[q[0]], 2) + '</small></td><td>' + bar(st[0], RAMP[q[0]][3]) + ' <b>' + fmtNum(st[0], 2) + '</b></td><td>' + tag(k, q[0]) + '</td></tr>';
   });
   h += '</table>';
   // facteurs
-  var outF = S.out, FL = factorList(R, cmp, outF);
-  var devs = FL.map(function (q) { var s = 0, n = 0; if (q.a) I.forEach(function (i) { var b = q.a[i]; if (b !== 255) { s += b / 254; n++; } }); return { label: q.label, kind: q.kind, dev: n ? q.k * (s / n - q.m) : 0 }; });
-  var val = stat(ix[outF])[0], sd = 0; devs.forEach(function (q) { sd += q.dev; });
-  h += '<h4>Ce qui explique la note</h4>' + sentence(outF === 'G' ? 'Synthèse moyenne' : outF === 'V' ? 'Vulnérabilité intrinsèque moyenne' : 'Pressions moyennes', { val: val, mean: m.i[outF], f: devs }) + divBars(devs, (val - m.i[outF]) - sd);
+  var FL = factorList(R, cmp);
+  var devs = FL.map(function (q) { var s = 0, n = 0; if (q.a) I.forEach(function (i) { var b = q.a[i]; if (b !== 255) { s += b / 254; n++; } }); return { label: q.label, dev: n ? q.k * (s / n - q.m) : 0 }; });
+  var val = stat(ix.V)[0], sd = 0; devs.forEach(function (q) { sd += q.dev; });
+  h += '<h4>Ce qui explique la note du milieu</h4>' + sentence('Vulnérabilité moyenne du milieu', { val: val, mean: m.i.V, f: devs }) + divBars(devs, (val - m.i.V) - sd);
   // milieu
   var cs = function (key) { var a = R[key], s = 0, n = 0, mn = Infinity; I.forEach(function (i) { var v = a[i]; if (v === v) { s += v; n++; if (v < mn) mn = v; } }); return [n ? s / n : NaN, mn]; };
   var hand = cs('hand'), idpr = cs('idpr'), slope = cs('slope'), drv = cs('dRiver');
@@ -3951,17 +3909,10 @@ function refreshParcelFiche() {
     '<tr><td>Distance au cours d\u2019eau</td><td>' + fmtDist(drv[1]) + '</td></tr>' +
     '<tr><td>Sol dominant</td><td>' + esc(sol || '—') + '</td></tr>' +
     '<tr><td>Entité hydrogéologique</td><td>' + esc(aq || '—') + '</td></tr>' +
-    '<tr><td>Occupation du sol (CLC)</td><td>' + esc(clc && CLC_DEF[clc] ? CLC_DEF[clc][2] : '—') + '</td></tr>' +
+    '<tr><td>Occupation du sol (CLC)</td><td>' + esc(clc && CLC_DEF[clc] ? CLC_DEF[clc][1] : '—') + '</td></tr>' +
     '<tr><td>Zone humide probable</td><td>' + fmtNum(100 * zh / I.length, 0) + ' % de la sélection</td></tr></table>';
   // pressions à moins de 1 km
-  var src = [];
-  var addSrc = function (type, feats, wFn, name, det) {
-    (feats || []).forEach(function (f) { var p = f.properties, w = wFn(p); if (!w) return; var c = f.geometry.coordinates, d = distToGeom(c[0], c[1], g); if (d <= 1000) src.push({ type: type, name: name(p), det: det(p), d: d, w: w }); });
-  };
-  if (R.avail.icpe) addSrc('ICPE', R.icpe, function (p) { return icpeWeight(p, cmp); }, function (p) { return p.nom || 'Installation'; }, function (p) { return p.regime || ''; });
-  if (R.avail.step) addSrc('STEU', R.step, stepWeight, function (p) { return p.NomOuvrageDepollution || 'Station'; }, function (p) { return fmtInt(+p.CapaciteNom || 0) + ' EH'; });
-  src.sort(function (a, b) { return a.d - b.d; });
-  h += '<h4>Pressions à moins de 1 km</h4>' + (src.length ? '<table class="src">' + src.slice(0, 8).map(function (q) { return '<tr><td><span class="kd ' + q.type.toLowerCase() + '">' + q.type + '</span></td><td>' + esc(q.name) + '<br><small>' + esc(q.det) + '</small></td><td>' + (q.d ? fmtDist(q.d) : 'dans la sélection') + '</td></tr>'; }).join('') + '</table>' : '<p class="hint">Aucune installation classée ni station d\u2019épuration à moins de 1 km.</p>');
+  h += '<h4>Pressions à moins de 1 km <small>(pour information)</small></h4>' + sourcesHtml(R, nearbySources(R, function (x, y) { return distToGeom(x, y, g); }), ' de la sélection');
   // enjeux
   var en = [], hitF = function (feats) { return (feats || []).filter(function (f) { var b = featBbox(f), gb = geomBbox(g); if (b[0] > gb[2] || b[2] < gb[0] || b[1] > gb[3] || b[3] < gb[1]) return false; return sm.pts.some(function (p) { return ptInGeom(p[0], p[1], f.geometry); }); }); };
   var share = function (mask) { if (!mask) return 0; var n = 0; I.forEach(function (i) { if (mask[i]) n++; }); return n / I.length; };
@@ -4043,7 +3994,7 @@ function sliderRow(kind, cmp, d, extra) {
   var w = wOf(cmp, kind, d.id, d.w);
   var na = kind === 'c' && S.R && !critAvailable(S.R, d);
   var div = document.createElement('div'); div.className = 'crit' + (na ? ' na' : '');
-  div.innerHTML = '<div class="nm"><b></b><span></span></div><input type="range" min="0" max="' + (kind === 's' ? 100 : 60) + '" step="1" aria-label="Poids"><div class="val"></div>' + (extra ? '<div class="tools"></div><div class="details"></div>' : '');
+  div.innerHTML = '<div class="nm"><b></b><span></span></div><input type="range" min="0" max="60" step="1" aria-label="Poids"><div class="val"></div>' + (extra ? '<div class="tools"></div><div class="details"></div>' : '');
   div.querySelector('b').textContent = d.label;
   div.querySelector('.nm span').textContent = na ? 'Donnée indisponible : critère ignoré' : (d.sub || '');
   var inp = div.querySelector('input'), val = div.querySelector('.val');
@@ -4063,7 +4014,7 @@ function bpTable(c) {
   return '<table><tr><td><b>' + (c.unit ? 'Valeur (' + c.unit + ')' : 'Valeur') + '</b></td><td><b>Note</b></td></tr>' + c.bp.map(function (p) { return '<tr><td>' + fmtNum(p[0], 2) + '</td><td>' + fmtNum(p[1], 2) + '</td></tr>'; }).join('') + '</table><div style="margin-top:4px">Interpolation linéaire entre les bornes.</div>';
 }
 function critHelp(c) {
-  if (c.bp) return bpTable(c) + (c.id === 'zh' ? '<div>Une zone humide probable (OFB) porte la note à au moins 0,55 (probabilité assez forte), 0,7 (forte) ou 0,85 (très forte).</div>' : '');
+  if (c.bp) return bpTable(c) + (c.id === 'zns' ? '<div>Là où la nappe modélisée ressort, la note est multipliée par la part de l\u2019eau infiltrée qui rejoint vraiment la nappe (réglage dans « Nappe modélisée »).</div>' : c.id === 'zh' ? '<div>Une zone humide probable (OFB) porte la note à au moins 0,55 (probabilité assez forte), 0,7 (forte) ou 0,85 (très forte).</div>' : '');
   if (c.raw === 'sol') return 'Note par type de sol (Référentiel pédologique) : voir « Paramètres avancés ». Un nom composé (ex. LUVISOL-RÉDOXISOL) prend la moyenne de ses composantes.';
   if (c.raw === 'clc') return 'Note par grand type d\u2019occupation (CLC niveau 2) : voir « Paramètres avancés ».';
   if (c.raw === 'aq') return 'Unité aquifère 0,75 · semi-perméable 0,45 · imperméable 0,15 ; + 0,25 karstique, + 0,1 fissuré ou fracturé, + 0,05 double porosité ; × 1 alluvial, × 0,9 sédimentaire, × 0,85 multiple, × 0,75 plissé, × 0,6 socle ; × 0,5 nappe captive, × 0,7 semi-captive, × 0,85 libre et captive. Entité retenue : la plus proche de la surface (ordre BDLISA).';
@@ -4086,16 +4037,9 @@ function buildCritList() {
     }));
   });
   updateWSum();
-  var pb = $('pressList'); pb.innerHTML = '';
-  PRESS[S.cmp].forEach(function (p) { pb.appendChild(sliderRow('p', S.cmp, p)); });
-  var sb = $('synthList'); sb.innerHTML = '';
-  SYN.forEach(function (p) {
-    var row = sliderRow('s', 'all', p);
-    sb.appendChild(row);
-  });
 }
 function resetWeights() {
-  Object.keys(S.W).forEach(function (k) { if (k.indexOf(S.cmp + '.') === 0 || k.indexOf('all.') === 0) delete S.W[k]; });
+  Object.keys(S.W).forEach(function (k) { if (k.indexOf(S.cmp + '.') === 0) delete S.W[k]; });
   store('W', S.W); buildCritList(); scheduleRecompute(false);
 }
 
@@ -4106,9 +4050,9 @@ function buildTables() {
     h += '<tr><td>' + esc(SOL_DEF[k][2]) + '</td><td><input type="number" step="0.05" min="0" max="1" data-t="sol" data-k="' + k + '" data-i="0" value="' + solVal(k, 0) + '"></td><td><input type="number" step="0.05" min="0" max="1" data-t="sol" data-k="' + k + '" data-i="1" value="' + solVal(k, 1) + '"></td></tr>';
   });
   $('tblSol').innerHTML = h + '</table>';
-  h = '<table class="tt"><tr><th>Occupation (CLC)</th><th>Ruissel.</th><th>Pression</th></tr>';
+  h = '<table class="tt"><tr><th>Occupation (CLC)</th><th>Ruissellement</th></tr>';
   Object.keys(CLC_DEF).forEach(function (g) {
-    h += '<tr><td>' + esc(CLC_DEF[g][2]) + '</td><td><input type="number" step="0.05" min="0" max="1" data-t="clc" data-k="' + g + '" data-i="0" value="' + clcVal(g, 0) + '"></td><td><input type="number" step="0.05" min="0" max="1" data-t="clc" data-k="' + g + '" data-i="1" value="' + clcVal(g, 1) + '"></td></tr>';
+    h += '<tr><td>' + esc(CLC_DEF[g][1]) + '</td><td><input type="number" step="0.05" min="0" max="1" data-t="clc" data-k="' + g + '" data-i="0" value="' + clcVal(g, 0) + '"></td></tr>';
   });
   $('tblClc').innerHTML = h + '</table>';
 }
@@ -4118,8 +4062,7 @@ function onTableInput(e) {
   var tb = TABLES[t.dataset.t], k = t.dataset.k, i = +t.dataset.i;
   tb[k] = tb[k] || {}; tb[k][i] = v;
   store(t.dataset.t === 'sol' ? 'tSol' : 'tClc', tb);
-  if (S.R && t.dataset.t === 'clc' && i === 1) { computePressures(S.R).then(function () { scheduleRecompute(true); }); }
-  else scheduleRecompute(true);
+  scheduleRecompute(true);
 }
 
 /* ---------- Résumé ---------- */
@@ -4127,19 +4070,19 @@ function shareAbove(arr, dom, t) { var n = 0, a = 0, tb = t * 254; for (var i = 
 function countIn(R, feats, filter) { var n = 0; (feats || []).forEach(function (f) { if (filter && !filter(f.properties)) return; var c = f.geometry.coordinates, k = R.G.idx(c[0], c[1]); if (k >= 0 && R.dom[k]) n++; }); return n; }
 function renderSummary() {
   var R = S.R; if (!R || !R.idx || !R.idx[S.cmp]) return;
-  var ix = R.idx[S.cmp];
+  var ix = R.idx[S.cmp], o2 = OUTS[S.cmp][1];
   $('sumCard').hidden = false; $('sumWhat').textContent = CMP_LBL[S.cmp];
   var k = [
     [fmtInt(R.areaKm2) + ' km²', 'surface analysée'],
-    [fmtNum(100 * shareAbove(ix.G, R.dom, 0.6), 0) + ' %', 'du territoire avec une synthèse ≥ 0,6'],
-    [fmtNum(100 * shareAbove(ix.V, R.dom, 0.6), 0) + ' %', 'avec une vulnérabilité intrinsèque ≥ 0,6'],
-    [fmtInt(countIn(R, R.step)) + ' STEU · ' + fmtInt(countIn(R, R.icpe, function (p) { return icpeWeight(p, S.cmp) > 0; })) + ' ICPE', 'pressions ponctuelles prises en compte']
+    [fmtNum(100 * shareAbove(ix.V, R.dom, 0.6), 0) + ' %', 'du territoire avec une vulnérabilité du milieu ≥ 0,6'],
+    [(R.avail.step ? fmtInt(countIn(R, R.step)) : '—') + ' STEU · ' + (R.avail.icpe ? fmtInt(countIn(R, R.icpe, isIcpe)) : '—') + ' ICPE', 'présentes, pour information (hors calcul)']
   ];
+  if (o2 === 'N') k.splice(2, 0, [outAvail(R, o2) ? fmtNum(100 * shareAbove(ix.N, R.dom, 0.6), 0) + ' %' : '—', 'avec une sensibilité aux nitrates ≥ 0,6']);
   $('kpis').innerHTML = k.map(function (q) { return '<div class="kpi"><b>' + esc(q[0]) + '</b><span>' + esc(q[1]) + '</span></div>'; }).join('');
   var top = $('topList');
   if (TERR.cache.communes && TERR.cache.communes.stats) {
     var st = TERR.cache.communes.stats.slice().sort(function (a, b) { return b.mean - a.mean; }).slice(0, 5);
-    top.innerHTML = '<div style="font-size:12px;font-weight:700;margin-bottom:4px">Communes les plus exposées (' + esc(OUT_LBL[S.out].toLowerCase()) + ')</div>' + st.map(function (s) { return '<div class="row" style="font-size:12px;gap:6px"><span style="flex:1">' + esc(s.name) + '</span><span class="bar" style="width:90px"><i style="width:' + Math.round(s.mean * 100) + '%;background:' + RAMP[S.out === 'G' || S.out === 'V' ? 'V' : S.out][3] + '"></i></span><b style="width:34px;text-align:right">' + fmtNum(s.mean, 2) + '</b></div>'; }).join('');
+    top.innerHTML = '<div style="font-size:12px;font-weight:700;margin-bottom:4px">Notes moyennes les plus élevées, par commune (' + esc(OUT_LBL[S.out].toLowerCase()) + ')</div>' + st.map(function (s) { return '<div class="row" style="font-size:12px;gap:6px"><span style="flex:1">' + esc(s.name) + '</span><span class="bar" style="width:90px"><i style="width:' + Math.round(s.mean * 100) + '%;background:' + RAMP[S.out][3] + '"></i></span><b style="width:34px;text-align:right">' + fmtNum(s.mean, 2) + '</b></div>'; }).join('');
   } else top.innerHTML = '<p class="hint">Le classement des communes est en cours de préparation…</p>';
 }
 
@@ -4205,27 +4148,27 @@ function selectTerr(k) {
   if (TERR.hl) map.removeLayer(TERR.hl);
   TERR.hl = L.geoJSON(f, { interactive: false, style: { color: '#1b2a1f', weight: 3.5, fill: false, dashArray: null } }).addTo(map);
   map.fitBounds(TERR.hl.getBounds(), { padding: [30, 30], maxZoom: 13 });
-  var mean = { V: 0, P: 0, G: 0 }, cm = {}, a = 0, ppe = 0, aac = 0;
-  var outF = S.out, FL = factorList(R, S.cmp, outF), tm = FL.map(function () { return [0, 0]; });
+  var mean = {}, cm = {}, a = 0, ppe = 0, aac = 0;
+  var FL = factorList(R, S.cmp), tm = FL.map(function () { return [0, 0]; });
   for (var i = 0; i < R.G.N; i++) {
     if (c.grid[i] !== k || !R.dom[i]) continue; var w = R.G.area(i); a += w;
-    for (var j = 0; j < FL.length; j++) { var qa = FL[j].a; if (!qa) continue; var qb = qa[i]; if (qb === 255) continue; tm[j][0] += qb / 254 * w; tm[j][1] += w; }
-    ['V', 'P', 'G'].forEach(function (q) { var v = V8(ix[q], i); if (v === v) mean[q] += v * w; });
+    for (var j = 0; j < FL.length; j++) { var qb = FL[j].a[i]; if (qb === 255) continue; tm[j][0] += qb / 254 * w; tm[j][1] += w; }
+    OUTS[S.cmp].forEach(function (q) { var v = V8(ix[q], i); if (v === v) mean[q] = (mean[q] || 0) + v * w; });
     Object.keys(sc).forEach(function (id) { var v = V8(sc[id], i); if (v === v) { cm[id] = cm[id] || [0, 0]; cm[id][0] += v * w; cm[id][1] += w; } });
     if (R.ppeM && R.ppeM[i]) ppe += w; if (R.aacM && R.aacM[i]) aac += w;
   }
   var inside = function (feats, filt) { return (feats || []).filter(function (x) { if (filt && !filt(x.properties)) return false; var p = x.geometry.coordinates; return ptInGeom(p[0], p[1], f.geometry); }); };
-  var steps = inside(R.step), icpe = inside(R.icpe, function (p) { return icpeWeight(p, S.cmp) > 0; }), aep = inside(R.aep), bai = inside(R.baign);
+  var steps = inside(R.step), icpe = inside(R.icpe, isIcpe), aep = inside(R.aep), bai = inside(R.baign);
   var eh = steps.reduce(function (s, x) { return s + (+x.properties.CapaciteNom || 0); }, 0);
   var st = c.stats.find(function (s) { return s.k === k; });
   var h = '<h2>' + esc(terrName(TERR.div, f.properties)) + ' <small>' + fmtNum(a / 1e6, 1) + ' km²</small></h2>';
-  h += '<div class="kpis">' + ['G', 'V', 'P'].map(function (q) { return '<div class="kpi"><b>' + fmtNum(a ? mean[q] / a : NaN, 2) + '</b><span>' + esc(OUT_LBL[q]) + '</span></div>'; }).join('') + '</div>';
+  h += '<div class="kpis">' + OUTS[S.cmp].map(function (q) { return '<div class="kpi"><b>' + fmtNum(a && outAvail(R, q) ? mean[q] / a : NaN, 2) + '</b><span>' + esc(OUT_LBL[q]) + '</span></div>'; }).join('') + '</div>';
   if (st) h += '<div style="margin:10px 0 4px;font-size:12px">Répartition des classes (carte affichée)</div><div class="bar" style="height:14px">' + st.shares.map(function (s, j) { return '<i title="' + CLASS_LBL[j] + ' ' + Math.round(s * 100) + ' %" style="width:' + (s * 100).toFixed(1) + '%;background:' + RAMP[S.crit ? 'V' : S.out][j] + '"></i>'; }).join('') + '</div><div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--ink-dim)"><span>très faible</span><span>très forte</span></div>';
-  var mF = meansOf(R, S.cmp), devs = FL.map(function (q, j) { return { label: q.label, kind: q.kind, dev: tm[j][1] ? q.k * (tm[j][0] / tm[j][1] - q.m) : 0 }; });
-  var exT = { val: a ? mean[outF] / a : NaN, mean: mF.i[outF], f: devs }, sd = 0; devs.forEach(function (q) { sd += q.dev; });
-  h += '<div id="terrWhy" class="insx" style="margin-top:12px"><h3 style="margin:0 0 4px;font-size:14px">Ce qui distingue ce territoire</h3>' + sentence(outF === 'G' ? 'Synthèse moyenne' : outF === 'V' ? 'Vulnérabilité intrinsèque moyenne' : 'Pressions moyennes', exT) + divBars(devs, (exT.val - exT.mean) - sd) + '<p class="hint">Écart à la moyenne de la zone calculée, par facteur (poids × écart de note moyenne).</p></div>';
+  var mF = meansOf(R, S.cmp), devs = FL.map(function (q, j) { return { label: q.label, dev: tm[j][1] ? q.k * (tm[j][0] / tm[j][1] - q.m) : 0 }; });
+  var exT = { val: a ? mean.V / a : NaN, mean: mF.i.V, f: devs }, sd = 0; devs.forEach(function (q) { sd += q.dev; });
+  h += '<div id="terrWhy" class="insx" style="margin-top:12px"><h3 style="margin:0 0 4px;font-size:14px">Ce qui distingue ce territoire</h3>' + sentence('Vulnérabilité moyenne du milieu', exT) + divBars(devs, (exT.val - exT.mean) - sd) + '<p class="hint">Écart à la moyenne de la zone calculée, par facteur (poids × écart de note moyenne).</p></div>';
   h += '<table class="tt" style="margin-top:10px"><tr><th>Critère</th><th>Note moyenne</th></tr>' + CRIT[S.cmp].map(function (cr) { var m = cm[cr.id]; return '<tr><td>' + esc(cr.label) + '</td><td>' + (m ? fmtNum(m[0] / m[1], 2) : '—') + '</td></tr>'; }).join('') + '</table>';
-  h += '<table class="tt" style="margin-top:10px"><tr><th colspan="2">Pressions et enjeux présents dans le territoire</th></tr>' +
+  h += '<table class="tt" style="margin-top:10px"><tr><th colspan="2">Pressions et enjeux présents dans le territoire (pour information)</th></tr>' +
     '<tr><td>Stations d\u2019épuration</td><td>' + steps.length + (steps.length ? ' (' + fmtInt(eh) + ' EH)' : '') + '</td></tr>' +
     '<tr><td>Installations classées (ICPE)</td><td>' + icpe.length + '</td></tr>' +
     '<tr><td>Ouvrages d\u2019eau potable</td><td>' + aep.length + '</td></tr>' +
@@ -4270,13 +4213,13 @@ function geotiff(G, arr, dom) {
 function stamp() { var d = new Date(); return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); }
 function exportTif() {
   var R = S.R, arr = currentArray(); if (!R || !arr) return;
-  var nm = (S.crit ? 'critere-' + S.crit : { G: 'synthese', V: 'intrinseque', P: 'pressions' }[S.out]);
+  var nm = (S.crit ? 'critere-' + S.crit : { V: 'milieu', N: 'nitrates', F: 'phosphore' }[S.out]);
   download('lyza-vulnerabilite-' + S.cmp.toLowerCase() + '-' + nm + '-' + R.res + 'm-' + stamp() + '.tif', geotiff(R.G, arr, R.dom));
 }
 function exportTerr(kind) {
   var c = TERR.cache[TERR.div]; if (!c || !c.stats) return;
   var rows = c.stats.slice().sort(function (a, b) { return b.mean - a.mean; });
-  var what = (S.crit ? 'critere_' + S.crit : S.out) + '_' + S.cmp;
+  var what = (S.crit ? 'critere_' + S.crit : { V: 'milieu', N: 'nitrates', F: 'phosphore' }[S.out]) + '_' + S.cmp;
   if (kind === 'csv') {
     var csv = 'rang;territoire;code;surface_km2;indice_moyen;part_tres_faible;part_faible;part_moyenne;part_forte;part_tres_forte\n' +
       rows.map(function (r, i) { return [i + 1, '"' + r.name.replace(/"/g, '""') + '"', r.code, r.km2.toFixed(2), r.mean.toFixed(3)].concat(r.shares.map(function (s) { return s.toFixed(3); })).join(';'); }).join('\n');
@@ -4294,41 +4237,52 @@ function buildMethod() {
     return '<table><tr><th>Critère</th><th>Poids</th><th>Donnée</th></tr>' + CRIT[cmp].map(function (c) { return '<tr><td>' + esc(c.label) + '</td><td>' + c.w + '</td><td>' + esc(c.sub) + '</td></tr>'; }).join('') + '</table>';
   };
   $('p-meth').innerHTML =
-    '<div class="card"><h2>Principe</h2><p>L\u2019outil évalue, en chaque point de la Manche, deux composantes notées de 0 à 1 :</p><ul>' +
-    '<li><b>la vulnérabilité intrinsèque</b> : la facilité avec laquelle une pollution atteint la ressource, selon le relief, le sol, le sous-sol et le réseau hydrographique, indépendamment des activités ;</li>' +
-    '<li><b>les pressions</b> : rejets et sources potentielles de pollution (stations d\u2019épuration, installations classées, cultures et urbanisation).</li>' +
-    '</ul>' +
-    '<p>La <b>vulnérabilité générale</b> (synthèse) est leur moyenne pondérée. Chaque critère est d\u2019abord converti en note par un barème explicite, puis combiné par une moyenne pondérée dont vous réglez les poids. Les enjeux de protection (captages, périmètres, aires d\u2019alimentation, baignades, littoral) sont affichés pour information et n\u2019entrent dans aucun calcul.</p>' +
+    '<div class="card"><h2>Principe</h2><p>L\u2019outil propose deux sortes de cartes, notées de 0 à 1 en chaque point de la Manche :</p><ul>' +
+    '<li><b>la vulnérabilité du milieu</b> : la facilité avec laquelle une pollution, quelle qu\u2019elle soit, peut atteindre l\u2019eau, d\u2019après le relief, le sol, le sous-sol, la nappe et le réseau hydrographique. Chaque critère est converti en note par un barème explicite, puis combiné par une moyenne pondérée dont vous réglez les poids. <b>C\u2019est une description du milieu, pas une prévision de la qualité de l\u2019eau</b> ;</li>' +
+    '<li><b>la sensibilité à un polluant</b> : aux nitrates pour les eaux souterraines, au phosphore pour les eaux superficielles. Ces cartes suivent une formule fixe, sans poids à régler, et ont été comparées aux analyses des rivières de trois départements.</li></ul>' +
+    '<p>Les <b>pressions</b> (installations classées, stations d\u2019épuration, cultures) et les <b>enjeux</b> (captages, périmètres, baignades, littoral) se superposent à la carte pour information. Ils n\u2019entrent dans aucun calcul : la note dit ce que le milieu laisse passer, les couches disent ce qui s\u2019y trouve.</p>' +
     '<p class="note">Résultat indicatif, valable à l\u2019échelle du territoire (de l\u2019ordre du 1/100 000). Il sert à hiérarchiser et à cibler, pas à conclure sur une parcelle : une étude de terrain reste nécessaire à l\u2019échelle d\u2019un projet ou d\u2019une aire d\u2019alimentation de captage.</p></div>' +
     '<div class="card"><h2>Lire et comprendre les résultats</h2><ul>' +
-    '<li><b>Inspecteur</b> : un clic n\u2019importe où sur la carte ouvre la fiche du point (survolez pour lire la valeur). Tous les objets affichés sous le clic (installations classées, stations, captages, baignades…) y sont listés, même superposés, avec leurs attributs et leur poids dans le calcul.</li>' +
-    '<li><b>Pourquoi cette valeur ?</b> Chaque indice est une moyenne pondérée de notes. Son écart à la moyenne de la zone calculée se décompose donc exactement en apports : poids × (note en ce point − note moyenne). Les barres rouges tirent la note vers le haut, les vertes la modèrent.</li>' +
+    '<li><b>Inspecteur</b> : un clic n\u2019importe où sur la carte ouvre la fiche du point (survolez pour lire la valeur). Tous les objets affichés sous le clic (installations classées, stations, captages, baignades…) y sont listés, même superposés, avec leurs attributs.</li>' +
+    '<li><b>Pourquoi cette valeur ?</b> La note du milieu est une moyenne pondérée de notes. Son écart à la moyenne de la zone calculée se décompose donc exactement en apports : poids × (note en ce point − note moyenne). Les barres rouges tirent la note vers le haut, les vertes la modèrent.</li>' +
     '<li><b>Ce que mesurent les critères</b> : la valeur mesurée (IDPR, hauteur au-dessus du drain, type de sol, entité BDLISA…), son interprétation, la note obtenue et son poids.</li>' +
-    '<li><b>Pressions à proximité</b> : les sources qui pèsent le plus sur la pression reçue en ce point, avec leur part (poids × décroissance avec la distance). <b>Enjeux</b> : périmètres, aires d\u2019alimentation, captages, baignades et littoral proches, listés pour information.</li>' +
+    '<li><b>Pressions à proximité</b> : les installations classées et stations d\u2019épuration à moins de 1 km, et l\u2019occupation du sol dans ce rayon. <b>Enjeux</b> : périmètres, aires d\u2019alimentation, captages, baignades et littoral proches, listés pour information.</li>' +
     '<li><b>Facteurs explicatifs</b> (bouton sous « Carte affichée ») : chaque secteur prend la couleur du facteur qui tire le plus sa note au-dessus de la moyenne, l\u2019intensité suit le niveau de l\u2019indice.</li>' +
     '<li><b>Territoires</b> : la fiche d\u2019une commune, d\u2019une intercommunalité ou d\u2019un bassin versant montre ce qui le distingue de la moyenne, facteur par facteur.</li>' +
-    '<li><b>Parcelles cadastrales</b> (bouton « Parcelles » sur la carte ou onglet Territoires) : cliquez les parcelles à étudier (un second clic les retire), fusionnez-les en un contour, puis lisez la fiche du site : indices moyens et maximaux, facteurs, milieu, pressions à moins de 1 km et enjeux. « Calculer à 25 m sur ce secteur » relance le calcul au plus fin autour de la sélection. Les parcelles viennent de l\u2019API Carto de l\u2019IGN (cadastre).</li></ul></div>' +
+    '<li><b>Parcelles cadastrales</b> (bouton « Parcelles » sur la carte ou onglet Territoires) : cliquez les parcelles à étudier (un second clic les retire), fusionnez-les en un contour, puis lisez la fiche du site : notes moyennes et maximales, facteurs, milieu, pressions à moins de 1 km et enjeux. « Calculer à 25 m sur ce secteur » relance le calcul au plus fin autour de la sélection. Les parcelles viennent de l\u2019API Carto de l\u2019IGN (cadastre).</li></ul></div>' +
     '<div class="card"><h2>Relief : LiDAR HD</h2><p>Le relief vient par défaut du <b>MNT LiDAR HD</b> de l\u2019IGN (pas de 0,5 m, au moins 10 impulsions au m²), lu sur la Géoplateforme et complété par le RGE ALTI® dans les zones confidentielles (ZICAD) où le LiDAR n\u2019est pas diffusé. Le trait de côte reste celui du RGE ALTI, car le LiDAR décrit aussi l\u2019estran. Comparé au RGE ALTI (en grande partie photogrammétrique au pas de 5 m dans la Manche), le LiDAR est nettement moins bruité et restitue les fossés, talus et chemins creux qui orientent le ruissellement dans le bocage et les marais. Le gain est modeste à 50–100 m (pentes et hauteurs au-dessus du drain un peu plus justes) et devient décisif aux mailles « site » de 10 et 5 m.</p>' +
     '<p>Aux mailles de 10 et 5 m, le réseau hydrographique vient de la <b>BD TOPO</b> (tronçons, buses comprises) au lieu de la BD CARTO, et il est « gravé » de 2 m dans le relief (dès 25 m) pour que l\u2019eau passe sous les remblais routiers comme dans la réalité. Les sols (1/250 000), l\u2019hydrogéologie et l\u2019occupation du sol (1/100 000) gardent leur échelle d\u2019origine : la maille fine affine surtout le relief et les écoulements.</p></div>' +
     '<div class="card"><h2>Nappe modélisée (Dupuit, 2D)</h2><p>La nappe libre moyenne est calculée en deux dimensions et en régime permanent : un aquifère d\u2019épaisseur <i>b</i> suit le relief, reçoit la recharge et la transmet selon sa perméabilité <i>K</i> (hypothèse de Dupuit : écoulement horizontal). Partout où la nappe atteint le sol, l\u2019eau en trop ressort. La mer est fixée à son niveau moyen (0,48 m NGF). Les cours d\u2019eau ne sont pas imposés : ils doivent apparaître d\u2019eux-mêmes comme zones de résurgence, ce qui permet de contrôler le modèle. C\u2019est le principe des modèles MODFLOW de Géosciences Rennes (Gauvain, 2022 ; Abhervé et al., 2023), résolu ici directement dans le navigateur.</p><p><b>Paramètres.</b> Par lithologie affleurante (BDLISA), avec correction selon les altérites (sableuses : K × 2 ; argileuses : K × 0,6). Dunes : valeurs calées à Agon-Coutainville (K 6 m/j, 30 m, recharge 307 mm/an, porosité de drainage 29 %). Socle : K effectif de bassins armoricains sur 30 m, réparti de façon décroissante avec la profondeur (divisé par 2,7 tous les 8 m, transmissivité totale inchangée), car la roche est plus fissurée en haut qu\u2019en bas. Autres porosités : valeurs génériques.</p><p><b>Recharge.</b> Drainage moyen 1991-2020 de la chaîne SIM de Météo-France (Safran-Isba, mailles de 8 km), intégré à la page et interpolé : environ 230 mm/an vers Pontorson, 290 à Régnéville, 345 à la Hague. Une part seulement est retenue sur les alluvions et marais (45 %) et sur les formations peu perméables (25 %).</p><p><b>Hautes et basses eaux.</b> À la demande, une année moyenne est simulée mois par mois : la recharge de chaque mois (23 % en janvier, 1 % en août) remplit ou laisse se vider la nappe selon la porosité de drainage, sur deux années successives. L\u2019outil garde le niveau le plus haut et le plus bas de la seconde. Aux mailles de 5 à 25 m, cette simulation tourne sur une grille de 40 à 50 m et seule la variation saisonnière est reportée sur la maille fine. C\u2019est une année moyenne : les crues de nappe et les sécheresses exceptionnelles vont au-delà.</p><p><b>Calage sur les cours d\u2019eau.</b> Critère de Géosciences Rennes : les résurgences simulées doivent remonter aussi haut que le réseau observé (Dso = Dos). Il a d\u2019abord servi à choisir K par lithologie (schistes et grès paléozoïques 2·10<sup>−5</sup> m/s, volcanites 2,5·10<sup>−5</sup>). Il est ensuite appliqué par secteur, dans un rayon d\u2019environ 1,5 km : là où un ruisseau est cartographié et que le modèle ne le retrouve pas, K est réduit, jusqu\u2019à 5 fois et sans passer sous 5·10<sup>−6</sup> m/s. K n\u2019est jamais augmenté : l\u2019absence de tracé sur la carte ne prouve pas l\u2019absence d\u2019eau. Le facteur, calculé à 75 m avec la BD CARTO, est intégré à la page ; il se désactive ou se recalcule dans l\u2019onglet Analyse.</p><p><b>Contrôle.</b> Manche entière à 75 m, avec et sans calage local : cours d\u2019eau retrouvés 91 % contre 80 % de leur longueur, têtes de ruisseau 87 % contre 77 % (à deux mailles près ; ces données ont servi au calage). Piézomètres Hub\u2019Eau, comparés en cote NGF : écart médian 1,1 m et ρ 0,80 sur les 40 ouvrages de 30 m ou moins (1,3 m et 0,79 sans calage ; 3,4 m et 0,64 pour la hauteur au-dessus du cours d\u2019eau) ; 1,5 m et ρ 0,62 sur les 68 ouvrages, forages profonds compris (1,8 m et 0,60 sans calage ; 2,5 m et 0,67 pour la hauteur). L\u2019écart médian dépend de la roche : 0,3 m dans les dunes, 1 à 1,5 m dans les grès, sables et calcaires, 2 à 2,5 m dans les granites et les schistes, 9 m sous les formations peu perméables, où les forages captent souvent une nappe captive. Le calage local n\u2019utilise pas ces piézomètres, mais ils ont servi à comparer plusieurs variantes du modèle avant de retenir celle-ci. Zones humides probables (OFB) : nappe à moins de 1 m sur 49 % de leur surface, contre 3 % ailleurs. Des chiffres plus favorables (0,7 m sur 29 ouvrages) ont été affichés avant le 22 décembre 2026 : une partie des piézomètres manquait, faute de réponse du service.</p><p><b>Contrôle saisonnier.</b> Débits d\u2019août à octobre de 29 stations hydrométriques : 13,2 mm/mois simulés contre 13,3 mesurés en médiane, ρ 0,57 entre stations ; en juillet et en août, le modèle reste trop haut (16 et 14 mm contre 12 et 10). Battement annuel de 58 piézomètres : 0,5 m simulé contre 0,8 mesuré en médiane, ρ 0,34 : juste dans les schistes (1,3 m contre 1,2), trop fort dans les grès, trop faible dans les granites et les calcaires. Assecs observés par l\u2019OFB (ONDE, 31 stations) : les ruisseaux les plus souvent à sec ont en général l\u2019étiage simulé le plus faible (ρ 0,53).</p><p><b>Limites.</b> La vulnérabilité utilise la profondeur moyenne annuelle ; épaisseur uniforme par lithologie ; nappes captives, pompages et drainage agricole ignorés ; à 75 m, les petits vallons sont lissés et environ une tête de ruisseau sur huit reste simulée à sec (l\u2019eau ressort alors trop loin, en aval). Une porosité en deux couches (altérites 4 %, roche fissurée 0,5 à 1 %) a été testée : elle n\u2019apporte pas de gain net et n\u2019est pas retenue. Utile pour comparer des secteurs, pas pour fixer une cote de nappe sur un site sans mesure.</p><p class="hint">Sources : Gauvain A. (2022), thèse, Université de Rennes ; Abhervé R. et al. (2023) HESS 27, 3221–3239 ; Abhervé R. et al. (2024), prépublication sur le calage par l\u2019intermittence des têtes de bassin ; Météo-France, données SIM mensuelles ; Litwin D.G. et al. (2020) JOSS 5(46) 1935 ; SIGES Bretagne et Normandie (BRGM) ; Mougin et al. (2003) BRGM/RP-52656-FR ; Lachassagne et al. (2015) ; SAGE Douve-Taute (2014).</p></div>' +
     '<div class="card"><h2>Trajet souterrain (suivi de particules)</h2><p>Depuis l\u2019inspecteur, des particules d\u2019eau sont lâchées dans la nappe modélisée, vers l\u2019aval (où et quand ressort l\u2019eau infiltrée en un point) ou vers l\u2019amont (zone qui alimente un point, âge de son eau). Chaque particule passe au hasard d\u2019une maille à sa voisine, en proportion des flux souterrains calculés (marche aléatoire). Avec l\u2019hypothèse de Dupuit, la vitesse est la même sur toute l\u2019épaisseur saturée : la position d\u2019une particule dans la nappe se repère par la part du flux qui passe sous elle. L\u2019eau infiltrée s\u2019ajoute au sommet de la nappe ; là où l\u2019aquifère ne peut plus transmettre tout le flux (rupture de pente, zone saturée), c\u2019est le sommet de la colonne qui ressort, donc l\u2019eau infiltrée le plus près ; l\u2019eau venue de plus loin passe dessous et rejoint les cours d\u2019eau. C\u2019est la stratification des âges décrite sur les bassins de socle bretons (Marçais et al., 2022 ; Gauvain et al., 2021 : ruissellement sur zones saturées, circulations courtes vers les suintements, circulations longues vers la rivière). Le temps passé dans chaque maille vaut le volume d\u2019eau mobile (porosité de drainage × épaisseur saturée × surface) divisé par le débit qui la traverse, ce qui conserve le temps de renouvellement de la nappe. Contrôles : bilan d\u2019eau équilibré à quelques % près, âge moyen de l\u2019eau d\u2019un versant conforme au rapport stock / flux, symétrie aval/amont vérifiée. Limites : régime permanent (temps moyens, sans battement saisonnier), pompages non représentés, traversée de la zone non saturée seulement estimée.</p><p class="hint">Sources : Marçais J. et al. (2022) Water Resources Research ; Gauvain A. et al. (2021) Water Resources Research 57 ; Litwin D.G. et al. (2024) Water Resources Research 60.</p></div>' +
     '<div class="card"><h2>Bassin versant amont et trajet aval</h2><p>Le relief est d\u2019abord comblé : toutes les cuvettes fermées (minima locaux) sont remplies jusqu\u2019à leur point de débordement, avec une très légère pente qui conduit l\u2019eau vers la sortie (algorithme Priority-Flood + ε, Barnes et al., 2014). Un clic calcule ensuite : le <b>bassin versant amont</b> en écoulement multidirectionnel (chaque maille partage son eau entre toutes ses voisines plus basses, méthode de Freeman, et suit le lit une fois dans un cours d\u2019eau cartographié). Pour chaque maille reliée au point par un chemin descendant, l\u2019outil calcule la part de son ruissellement qui atteint le point ; les mailles sont traitées dans l\u2019ordre d\u2019un tri topologique de Kahn (une maille n\u2019est calculée qu\u2019une fois toutes ses mailles réceptrices calculées). Le bassin réunit les mailles dont au moins la moitié du ruissellement atteint le point ; la frange, celles dont au moins 1 % l\u2019atteint ; l\u2019aire contributive est la somme des surfaces pondérées par ces parts (la surface en direction unique D8 est donnée pour comparaison). Puis le <b>trajet aval le plus probable</b> (plus forte pente, D8) jusqu\u2019au cours d\u2019eau puis au littoral, et un <b>couloir d\u2019incertitude</b>. Le couloir réunit les mailles qui reçoivent au moins 1 % du flux (réglable : 5 %, 1 %, 0,1 %) quand l\u2019écoulement se répartit entre toutes les pentes descendantes (méthode de Freeman), plus une maille de part et d\u2019autre du trajet ; une fois dans un cours d\u2019eau cartographié, l\u2019écoulement suit le lit. Un point cliqué à moins de 25 m (ou d\u2019une maille) d\u2019un cours d\u2019eau cartographié est recalé sur la maille la plus drainante du voisinage, c\u2019est-à-dire le talweg réel du MNT (le tracé BD TOPO peut s\u2019en écarter de quelques mètres) ; un bouton permet de garder le point exact. Depuis un versant, un bouton trace le bassin du cours d\u2019eau au point où l\u2019écoulement le rejoint. Si le bassin touche le bord de la zone calculée, sa surface est un minimum. L\u2019inspecteur indique aussi les installations classées et stations d\u2019épuration du bassin amont, avec la part de leur ruissellement qui atteint le point, et les périmètres, aires d\u2019alimentation et baignades traversés à l\u2019aval. Le tout s\u2019exporte en GeoJSON.</p><p>Limites : drainage agricole, fossés non cartographiés et ouvrages sont ignorés au-delà de ce que montre le relief ; les eaux souterraines ne suivent pas forcément les bassins topographiques (cas du socle fracturé et des calcaires).</p></div>' +
     '<div class="card"><h2>Maille et emprise</h2><p>La Manche entière se calcule jusqu\u2019à 50 m sur ordinateur (75 m sur téléphone). Les mailles de 25, 10 et 5 m portent sur la vue actuelle : une marge (2,5 km, ou 1 km à 10 et 5 m) est calculée autour de la vue pour ne pas couper les écoulements, puis retirée. Si la vue est trop étendue pour la maille choisie, le calcul est réduit à un rectangle au centre de la vue (cadre pointillé). L\u2019estimation sous le choix de la maille indique la taille du calcul avant de le lancer.</p></div>' +
-    '<div class="card"><h2>Eaux souterraines</h2><p>Méthode inspirée des cartographies de vulnérabilité intrinsèque du BRGM (guide de délimitation des aires d\u2019alimentation de captages et de leur vulnérabilité) : infiltration (IDPR), épaisseur de zone non saturée, sol, nature de l\u2019aquifère, pente.</p>' + critTbl('ESO') + '</div>' +
-    '<div class="card"><h2>Eaux superficielles</h2><p>Approche par transfert de surface : ruissellement (IDPR), pente, proximité du réseau et du littoral, aptitude du sol au ruissellement, occupation du sol, zones saturées.</p>' + critTbl('ESU') + '</div>' +
+    '<div class="card"><h2>Eaux souterraines</h2><p>Méthode inspirée des cartographies de vulnérabilité intrinsèque du BRGM (guide de délimitation des aires d\u2019alimentation de captages et de leur vulnérabilité) : infiltration (IDPR), épaisseur de zone non saturée, sol, nature de l\u2019aquifère, pente. Là où la nappe ressort (fonds de vallée surtout), l\u2019eau infiltrée revient aussitôt en surface : la note de zone non saturée y est réduite dans la même proportion, sinon une nappe à fleur de sol passerait pour le secteur le plus vulnérable alors qu\u2019elle s\u2019y vide.</p>' + critTbl('ESO') + '</div>' +
+    '<div class="card"><h2>Eaux superficielles</h2><p>Approche par transfert de surface : ruissellement (IDPR), pente, proximité du réseau et du littoral, aptitude du sol au ruissellement, occupation du sol (pour son seul effet sur le ruissellement), zones saturées.</p>' + critTbl('ESU') + '</div>' +
+    '<div class="card"><h2>Sensibilité aux nitrates</h2><p>Reprend le principe des cartes de rétention danoises : une partie des nitrates infiltrés disparaît en route par dénitrification, et cette part dépend du lieu. Note = (1 − part de l\u2019eau qui ressort sur place) × (1 − 0,7 × milieu dénitrifiant) × e<sup>−T/70</sup>.</p><ul>' +
+    '<li><b>Part qui ressort sur place</b> : lue dans la nappe modélisée. Cette eau repart en surface sans alimenter la nappe.</li>' +
+    '<li><b>Milieu dénitrifiant</b> (0 à 1) : la plus forte de ces valeurs : part de sols engorgés (rédoxisols, réductisols, histosols, planosols, pélosols, fluviosols, sols de marais) dans l\u2019unité de sol ; zone humide probable 0,55, 0,75 ou 0,95 ; alluvions 0,9 ; formations peu perméables 0,8.</li>' +
+    '<li><b>T</b> : durée du trajet souterrain simulé, en années. Son effet est faible. Ces durées sont nettement plus courtes que les âges de l\u2019eau publiés pour le Massif armoricain : elles ne sont pas affichées comme des âges.</li></ul></div>' +
+    '<div class="card"><h2>Sensibilité au phosphore</h2><p>C\u2019est la note « zones saturées » des eaux superficielles, prise seule : indice d\u2019humidité du relief, zones humides probables et secteurs où la nappe modélisée affleure. Le phosphore dissous part surtout de ces terrains gorgés d\u2019eau et reliés aux cours d\u2019eau. La pente n\u2019y figure pas : dans les trois départements, les bassins les plus pentus ont plutôt moins de phosphore dissous.</p></div>' +
+    '<div class="card"><h2>Comparaison avec les analyses des rivières</h2><p>Chaque station de mesure (Hub\u2019Eau, depuis 2015) est comparée à la note moyenne de son bassin versant, <b>à part de terres arables et de prairies égale</b> pour les nitrates, à part de terres arables et capacité des stations d\u2019épuration égales pour le phosphore. Les formules ont été choisies sur la Manche, puis appliquées sans aucune retouche à deux départements voisins. ρ va de −1 (sens inverse) à +1 (même sens) ; en gras, les liens qui dépassent le hasard compte tenu du nombre d\u2019essais.</p>' +
+    '<table><tr><th>Carte et mesure</th><th>Manche</th><th>Ille-et-V.</th><th>Calvados</th></tr>' +
+    '<tr><td><b>Nitrates</b>, rivières l\u2019hiver</td><td><b>+0,53</b></td><td><b>+0,28</b></td><td><b>+0,42</b></td></tr>' +
+    '<tr><td>Nitrates, rivières l\u2019été</td><td>+0,18</td><td><b>+0,30</b></td><td>−0,18</td></tr>' +
+    '<tr><td>Nitrates, captages (par commune)</td><td>+0,15</td><td>−0,04</td><td>+0,09</td></tr>' +
+    '<tr><td><b>Phosphore</b>, orthophosphates l\u2019hiver</td><td><b>+0,71</b></td><td>+0,18</td><td><b>+0,51</b></td></tr>' +
+    '<tr><td>Milieu (eaux souterraines), nitrates l\u2019hiver</td><td><b>−0,37</b></td><td><b>−0,25</b></td><td>+0,07</td></tr>' +
+    '<tr><td>Milieu (eaux superficielles), orthophosphates</td><td><b>−0,64</b></td><td>−0,05</td><td><b>−0,41</b></td></tr></table>' +
+    '<p>À retenir : la vulnérabilité du milieu <b>n\u2019annonce pas</b> où l\u2019eau est la plus chargée. Les deux cartes de sensibilité font mieux, mais n\u2019expliquent qu\u2019une partie des écarts : les pratiques agricoles pèsent beaucoup. Une carte « pesticides » a été testée et écartée : le lien vu dans la Manche pour le métolachlore a disparu dans les deux départements voisins. Les essais portent sur la note du milieu d\u2019avant la correction des secteurs où la nappe ressort ; dans la Manche, cette correction ramène le lien avec les nitrates de −0,37 à −0,29.</p>' +
+    '<p class="hint">141, 122 et 103 stations pour les nitrates d\u2019hiver ; 131 et 105 pour les orthophosphates en Ille-et-Vilaine et dans le Calvados. Corrélations partielles de rang (Spearman), seuils par permutation. Hors de la Manche, la nappe est modélisée sans calage local et avec une recharge approchée. Mesures en rivière : elles intègrent aussi les eaux souterraines, sans les isoler.</p></div>' +
     '<div class="card"><h2>Calculs sur le relief</h2><ul>' +
     '<li><b>MNT</b> : RGE ALTI® de l\u2019IGN lu en valeurs brutes, rééchantillonné à la maille choisie.</li>' +
     '<li><b>Écoulements</b> : comblement des dépressions (Priority-Flood, Barnes et al., 2014), directions D8, aires drainées.</li>' +
     '<li><b>IDPR recalculé</b> : rapport entre la distance au réseau théorique (talwegs issus du MNT) et la distance au réseau réel (BD CARTO®), × 1000, borné à 2000 (principe de l\u2019IDPR du BRGM, Mardhel et al., 2021). Sous 1000, l\u2019infiltration domine ; au-dessus, le ruissellement. Par défaut, le seuil des talwegs est choisi pour que le réseau théorique ait la même densité que le réseau réel. L\u2019IDPR officiel du BRGM est disponible dans l\u2019onglet Couches pour comparaison.</li>' +
     '<li><b>Zone non saturée</b> : profondeur de la nappe modélisée (voir la carte « Nappe modélisée »). En option, hauteur au-dessus du drain (HAND, Rennó et al., 2008) : dénivelé entre un point et le cours d\u2019eau ou l\u2019exutoire marin vers lequel il s\u2019écoule.</li>' +
     '<li><b>Indice d\u2019humidité (TWI)</b> : ln(aire drainée spécifique / tan pente) (Beven et Kirkby, 1979), complété par les zones humides probables de l\u2019OFB.</li></ul></div>' +
-    '<div class="card"><h2>Pressions</h2><p>Chaque source ponctuelle reçoit un poids, diffusé par un noyau gaussien (rayon réglable) puis saturé (1 − e<sup>−1,2·densité</sup>).</p><ul>' +
-    '<li><b>STEU</b> : log<sub>10</sub>(capacité + 10) / 5 ; × 1,2 si l\u2019autosurveillance n\u2019est pas validée ; stations hors service exclues.</li>' +
-    '<li><b>ICPE</b> : autorisation 1, enregistrement 0,6, déclaration 0,3, « autres régimes » 0,25 (installations soumises à déclaration pour l\u2019essentiel) ; les « non ICPE » sont ignorées ; × 2 Seveso seuil haut, × 1,6 seuil bas, × 1,4 IED, × 1,2 priorité nationale, × 1,2 élevage, × 1,3 carrière (eaux souterraines) ; éoliennes seules × 0,1 ; × 0,4 en cessation.</li>' +
-    '<li><b>Pressions diffuses</b> : note par type d\u2019occupation (Corine Land Cover), lissée sur 500 m.</li></ul></div>' +
+    '<div class="card"><h2>Pressions (consultation)</h2><p>Installations classées (Géorisques, hors sites « non ICPE »), stations d\u2019épuration en service (Sandre) et cultures déclarées à la PAC (registre parcellaire graphique 2023) se superposent à la carte : les deux premières avec le bouton « Installations, stations », toutes dans l\u2019onglet Couches (les cultures recouvrent la carte : jouez sur leur opacité). L\u2019inspecteur liste celles qui se trouvent à moins de 1 km. Elles ne modifient aucune note.</p></div>' +
     '<div class="card"><h2>Enjeux de protection (consultation)</h2><p>Périmètres de protection éloignée, aires d\u2019alimentation de captages et leurs ouvrages, sites de baignade et littoral se consultent sur la carte (bouton « Captages, périmètres, baignades » ou onglet Couches) et dans l\u2019inspecteur. Ils ne modifient aucune note.</p>' +
     '<p class="note warn">Les captages d\u2019eau potable sont des données sensibles : dans la Manche, la BNPE ne localise presque aucun ouvrage plus précisément qu\u2019au centroïde de sa commune (cercles blancs) : leur position affichée est donc indicative. Les périmètres rapprochés et immédiats ne sont accessibles qu\u2019avec un compte Cart\u2019Eaux (ARS).</p></div>' +
-    '<div class="card"><h2>Limites</h2><ul><li>Les pressions des stations d\u2019épuration sont diffusées autour du point de rejet, pas le long du cours d\u2019eau en aval.</li><li>La carte des sols (Gis Sol) est une synthèse à petite échelle ; la BDLISA décrit l\u2019entité affleurante, pas l\u2019épaisseur des formations.</li><li>Les classes en quintiles donnent une vulnérabilité relative au territoire analysé : changer d\u2019emprise change les bornes.</li><li>L\u2019IDPR recalculé dépend de la maille et du seuil des talwegs ; il peut différer de l\u2019IDPR officiel.</li></ul></div>' +
+    '<div class="card"><h2>Limites</h2><ul><li>Les cartes de sensibilité classent des secteurs entre eux ; elles ne donnent ni une concentration, ni un risque de dépassement. La carte nitrates n\u2019est pas vérifiée sur les captages.</li><li>La carte des sols (Gis Sol) est une synthèse à petite échelle ; la BDLISA décrit l\u2019entité affleurante, pas l\u2019épaisseur des formations.</li><li>Pour les cartes du milieu et du phosphore, les classes en quintiles donnent un classement relatif au territoire analysé : changer d\u2019emprise change les bornes. « Très forte » veut donc dire « parmi les 20 % les plus sensibles », pas « polluée ». La carte des nitrates utilise toujours des seuils fixes (0,2 / 0,4 / 0,6 / 0,8), choisis pour la lecture et non tirés des analyses.</li><li>L\u2019IDPR recalculé dépend de la maille et du seuil des talwegs ; il peut différer de l\u2019IDPR officiel.</li></ul></div>' +
     '<div class="card"><h2>Sources des données</h2><table>' + srcRows + '<tr><td>Relief (MNT)</td><td><a href="https://geoservices.ign.fr/rgealti" target="_blank" rel="noopener">IGN — RGE ALTI®</a></td></tr><tr><td>Recharge des nappes (SIM, 1991-2020)</td><td><a href="https://www.data.gouv.fr/datasets/donnees-changement-climatique-sim-mensuelle" target="_blank" rel="noopener">Météo-France — SIM mensuelle</a></td></tr><tr><td>Zones humides probables</td><td><a href="https://cartes.gouv.fr/rechercher-une-donnee/dataset/MTE_CARTOGRAPHIE-ZONES-HUMIDES" target="_blank" rel="noopener">OFB / INRAE</a></td></tr><tr><td>Géologie, IDPR, altérites (affichage)</td><td><a href="https://infoterre.brgm.fr/" target="_blank" rel="noopener">BRGM — InfoTerre</a></td></tr></table><p class="hint">Données lues en direct, conservées 30 jours dans ce navigateur. Périmètres de protection éloignée : export Cart\u2019Eaux intégré à LYZa ; sites de baignade : liste de la saison 2025.</p></div>';
 }
 
@@ -4373,12 +4327,21 @@ function setExt(v) {
 /* ---------- Démarrage ---------- */
 function setCmp(c) {
   S.cmp = c; store('cmp', c); S.crit = null;
+  if (OUTS[c].indexOf(S.out) < 0) S.out = 'V';
+  $('outSeg').innerHTML = OUTS[c].map(function (o) { return '<button data-out="' + o + '">' + OUT_BTN[o] + '</button>'; }).join('');
+  setPressed('outSeg', 'data-out', S.out); $('outNote').innerHTML = OUT_NOTE[S.out]; $('classSel').disabled = S.out === 'N';
   $('cmpESO').setAttribute('aria-pressed', c === 'ESO' ? 'true' : 'false');
   $('cmpESU').setAttribute('aria-pressed', c === 'ESU' ? 'true' : 'false');
   document.documentElement.style.setProperty('--accent-cmp', c === 'ESO' ? 'var(--eso)' : 'var(--esu)');
   buildCritList();
   $('mtTitle').textContent = OUT_LBL[S.out] + ' — ' + CMP_LBL[c];
   if (S.R) { if (!S.R.idx || !S.R.idx[c]) computeIndices(S.R, c); renderResult(); renderSummary(); }
+}
+function setOut(v) {
+  S.out = v; S.crit = null; setPressed('outSeg', 'data-out', v); $('outNote').innerHTML = OUT_NOTE[v]; $('classSel').disabled = v === 'N';
+  if (S.R && !outAvail(S.R, v)) toast('Carte non calculée : la nappe modélisée ou les sols manquent.');
+  if (!S.R) $('mtTitle').textContent = OUT_LBL[v] + ' — ' + CMP_LBL[S.cmp];
+  buildCritList(); renderResult(); renderSummary();
 }
 async function onRun() {
   var btn = $('runBtn'); btn.disabled = true; btn.textContent = 'Calcul en cours…';
@@ -4393,7 +4356,7 @@ async function onRun() {
     if (R.res !== res) $('resSel').value = String(R.res);
     if (R.core) S.coreRect = L.rectangle([[R.core[1], R.core[0]], [R.core[3], R.core[2]]], { pane: 'wms', interactive: false, color: '#1b2a1f', weight: 2, dashArray: '7 5', fill: false }).addTo(map);
     updateEstimate();
-    var st = Steps.add('idx', 'Notes, indices et synthèse');
+    var st = Steps.add('idx', 'Notes');
     computeIndices(R, S.cmp); st.ok();
     S.crit = null; gwUpdateCard(); buildCritList();
     renderResult(); renderSummary();
@@ -4432,7 +4395,7 @@ function boot() {
       if (t[1] === 'p-terr') refreshTerritories(true);
     });
   });
-  pressSeg('outSeg', 'data-out', function (v) { S.out = v; S.crit = null; buildCritList(); renderResult(); renderSummary(); });
+  pressSeg('outSeg', 'data-out', setOut);
   $('facBtn').addEventListener('click', function () {
     if (!S.R) { toast('Lancez d\u2019abord le calcul.'); return; }
     S.fac = !S.fac; renderResult();
@@ -4445,21 +4408,22 @@ function boot() {
     updateEstimate();
   });
   var estT = null; map.on('moveend', function () { clearTimeout(estT); estT = setTimeout(updateEstimate, 250); });
-  setPressed('outSeg', 'data-out', S.out);
   $('classSel').addEventListener('change', function () { S.cls = this.value; renderResult(); });
   $('opac').addEventListener('input', function () { S.opac = this.value / 100; if (overlay) overlay.setOpacity(S.opac); });
   $('seaWater').addEventListener('change', function () { if (S.R) toast('Ce réglage s\u2019appliquera au prochain calcul.'); });
   $('talAuto').addEventListener('change', function () { if (S.R) toast('Ce réglage s\u2019appliquera au prochain calcul.'); });
-  $('sigma').addEventListener('change', function () { S.sigma = +this.value; if (S.R) computePressures(S.R).then(function () { scheduleRecompute(false); }); });
   $('runBtn').addEventListener('click', onRun);
-  $('enjBtn').addEventListener('click', function () {   // couches de consultation, sans effet sur les notes
-    var ids = ['ppe', 'aac', 'aacpts', 'baignade'], on = !ids.every(function (k) { return LAY[k].on; });
-    ids.forEach(function (k) { if (!!LAY[k].on === on) return; var cb = $('cb-' + k); if (cb) { cb.checked = on; cb.closest('.lyr').classList.toggle('on', on); } toggleLayer(LAY[k], on); });
-    this.setAttribute('aria-pressed', on ? 'true' : 'false');
+  // couches de consultation, sans effet sur les notes
+  [['enjBtn', ['ppe', 'aac', 'aacpts', 'baignade']], ['preBtn', ['icpe', 'step']]].forEach(function (b) {
+    $(b[0]).addEventListener('click', function () {
+      var on = !b[1].every(function (k) { return LAY[k].on; });
+      b[1].forEach(function (k) { if (!!LAY[k].on === on) return; var cb = $('cb-' + k); if (cb) { cb.checked = on; cb.closest('.lyr').classList.toggle('on', on); } toggleLayer(LAY[k], on); });
+      this.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
   });
   $('resetW').addEventListener('click', resetWeights);
   $('advCard').addEventListener('change', onTableInput);
-  $('resetTables').addEventListener('click', function () { TABLES.sol = {}; TABLES.clc = {}; store('tSol', {}); store('tClc', {}); buildTables(); if (S.R) computePressures(S.R).then(function () { scheduleRecompute(true); }); });
+  $('resetTables').addEventListener('click', function () { TABLES.sol = {}; TABLES.clc = {}; store('tSol', {}); store('tClc', {}); buildTables(); scheduleRecompute(true); });
   $('clearCache').addEventListener('click', function () { Cache.clear().then(function () { toast('Cache vidé : les données seront relues au prochain calcul.'); }); });
   pressSeg('baseSeg', 'data-b', setBase);
   pressSeg('divSeg', 'data-d', function (v) { TERR.div = v; TERR.sel = null; $('ficheCard').hidden = true; if (TERR.hl) { map.removeLayer(TERR.hl); TERR.hl = null; } refreshTerritories(true); });

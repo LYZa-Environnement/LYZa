@@ -615,19 +615,31 @@ principal si le navigateur refuse le worker).
   affleurant (BDLISA), pente. ESU : ruissellement, pente, proximité des
   eaux, sol, occupation du sol (CLC 2018), zones saturées (TWI + zones
   humides probables OFB). Poids et barèmes modifiables dans l'outil.
-- **Pressions** : STEU (Sandre), ICPE (Géorisques, pondérées par régime,
-  Seveso, IED, élevage, carrière), pression diffuse (CLC).
+- **Pressions** (consultation seulement, aucun poids dans les notes) : STEU
+  (Sandre), ICPE (Géorisques), cultures (RPG 2023) ; l'inspecteur liste les
+  installations et stations à moins de 1 km.
 - **Enjeux de protection** (consultation seulement, aucun poids dans les
   notes) : PPE (export Cart'Eaux déjà utilisé par le site), AAC et leurs
   captages (Sandre), baignades, littoral.
-- **Sorties** : vulnérabilité intrinsèque, pressions, synthèse (70 / 30,
-  réglable) ; classement et fiches
-  par EPCI, commune ou bassin versant ; exports GeoTIFF, CSV et GeoJSON.
+- **Sorties** : vulnérabilité du milieu (critères pondérés, réglables ;
+  description, pas prévision de la qualité de l'eau), sensibilité aux
+  nitrates (ESO) et au phosphore (ESU) ; classement et fiches par EPCI, commune ou bassin versant ; exports GeoTIFF, CSV et GeoJSON.
+- **Sensibilité aux nitrates** (`nitrAt`, principe danois de la rétention) :
+  (1 − part de la recharge qui ressort sur place) × exp(−T/70) ×
+  (1 − 0,7 × milieu dénitrifiant) ; part et T calculés par `retention` dans le
+  worker. **Sensibilité au phosphore** : critère « zones saturées » seul.
+  Formules choisies sur la Manche, puis contrôlées sans retouche sur
+  l'Ille-et-Vilaine et le Calvados (rivières, Hub'Eau ; ρ partiel) : nitrates
+  l'hiver 0,53 / 0,28 / 0,42 ; orthophosphates 0,71 / 0,18 (non significatif)
+  / 0,51 ; rien de probant sur les captages ni pour le métolachlore. Toute
+  retouche de ces formules impose de refaire ce contrôle.
+- **Secteurs où la nappe ressort** : la note de zone non saturée (ESO) est
+  multipliée par la part de l'eau infiltrée qui rejoint la nappe (`gwDis`).
 - **Inspecteur** : un clic n'importe où ouvre la fiche du point (panneau à
   droite, feuille du bas sur mobile) ; tous les objets ponctuels sous le
   clic sont listés, même superposés (les marqueurs ne captent pas le clic,
   l'inspecteur les retrouve par distance à l'écran) ; valeur au survol.
-- **Explication des valeurs** : chaque indice étant une moyenne pondérée,
+- **Explication des valeurs** : la note du milieu étant une moyenne pondérée,
   son écart à la moyenne de la zone se décompose exactement en apports
   poids × (note − note moyenne) ; affiché en barres pour un point, une
   parcelle ou un territoire, et en carte « Facteurs explicatifs » (teinte =
