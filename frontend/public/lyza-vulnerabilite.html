@@ -285,7 +285,7 @@ table.tt tr{cursor:pointer}
             <span class="hint" style="margin:0">Carte du milieu : colore chaque secteur selon le facteur qui tire le plus sa note au-dessus de la moyenne.</span>
           </div>
           <div class="row" style="margin-top:10px">
-            <label for="classSel" title="Carte du milieu seulement ; les cartes de sensibilité utilisent des seuils fixes">Classes (milieu)</label>
+            <label for="classSel" title="La carte des nitrates utilise toujours des seuils fixes">Classes</label>
             <select id="classSel" style="flex:1">
               <option value="q">Quintiles (classement relatif)</option>
               <option value="f">Seuils fixes 0,2 / 0,4 / 0,6 / 0,8</option>
@@ -2237,9 +2237,9 @@ function computeIndices(R, cmp) {
   R.idx = R.idx || {};
   return (R.idx[cmp] = ix);
 }
-/* Bornes de classes : quintiles du domaine ou seuils fixes. Les cartes de sensibilité restent en seuils fixes :
-   leurs notes sont très groupées, des quintiles y sépareraient des secteurs presque identiques. */
-function quint(mode, out) { return mode === 'q' && out === 'V'; }
+/* Bornes de classes : quintiles du domaine ou seuils fixes. La carte nitrates reste en seuils fixes :
+   40 % du territoire y dépasse 0,94, des quintiles sépareraient des secteurs presque identiques. */
+function quint(mode, out) { return mode === 'q' && out !== 'N'; }
 function breaksOf(arr, dom, mode, out) {
   if (!quint(mode, out)) return [0.2, 0.4, 0.6, 0.8];
   var vals = [], step = Math.max(1, Math.floor(arr.length / 400000));
@@ -3168,7 +3168,7 @@ function analysisHtml(R, i, lon, lat) {
     var q = [o, OUT_LBL[o]], v = V8(ix[q[0]], i), k = classOf(v, brk(R, cmp, q[0]));
     h += '<tr data-out="' + q[0] + '"' + (!S.crit && S.out === q[0] ? ' class="cur"' : '') + '><td>' + q[1] + '<br><small>moyenne de la zone ' + fmtNum(m.i[q[0]], 2) + '</small></td><td>' + bar(v, RAMP[q[0]][3]) + ' <b>' + fmtNum(v, 2) + '</b></td><td>' + tag(k, q[0]) + '</td></tr>';
   });
-  h += '</table><p class="hint">Cliquez une ligne pour afficher cette carte. Classes : ' + (S.cls === 'q' ? 'quintiles de la zone calculée pour le milieu, seuils fixes pour la sensibilité' : 'seuils fixes') + '.</p></section>';
+  h += '</table><p class="hint">Cliquez une ligne pour afficher cette carte. Classes : ' + (S.cls === 'q' ? (cmp === 'ESO' ? 'quintiles de la zone calculée pour le milieu, seuils fixes pour les nitrates' : 'quintiles de la zone calculée') : 'seuils fixes') + '.</p></section>';
   h += '<section id="flowSec">' + flowHtml() + '</section>';
   h += '<section id="ptSec">' + ptHtml() + '</section>';
   // 2. Pourquoi cette valeur ?
@@ -4075,9 +4075,9 @@ function renderSummary() {
   var k = [
     [fmtInt(R.areaKm2) + ' km²', 'surface analysée'],
     [fmtNum(100 * shareAbove(ix.V, R.dom, 0.6), 0) + ' %', 'du territoire avec une vulnérabilité du milieu ≥ 0,6'],
-    [outAvail(R, o2) ? fmtNum(100 * shareAbove(ix[o2], R.dom, 0.6), 0) + ' %' : '—', 'avec une ' + OUT_LBL[o2].toLowerCase() + ' ≥ 0,6'],
     [(R.avail.step ? fmtInt(countIn(R, R.step)) : '—') + ' STEU · ' + (R.avail.icpe ? fmtInt(countIn(R, R.icpe, isIcpe)) : '—') + ' ICPE', 'présentes, pour information (hors calcul)']
   ];
+  if (o2 === 'N') k.splice(2, 0, [outAvail(R, o2) ? fmtNum(100 * shareAbove(ix.N, R.dom, 0.6), 0) + ' %' : '—', 'avec une sensibilité aux nitrates ≥ 0,6']);
   $('kpis').innerHTML = k.map(function (q) { return '<div class="kpi"><b>' + esc(q[0]) + '</b><span>' + esc(q[1]) + '</span></div>'; }).join('');
   var top = $('topList');
   if (TERR.cache.communes && TERR.cache.communes.stats) {
@@ -4282,7 +4282,7 @@ function buildMethod() {
     '<div class="card"><h2>Pressions (consultation)</h2><p>Installations classées (Géorisques, hors sites « non ICPE »), stations d\u2019épuration en service (Sandre) et cultures déclarées à la PAC (registre parcellaire graphique 2023) se superposent à la carte avec le bouton « Installations, stations, cultures » ou l\u2019onglet Couches. L\u2019inspecteur liste celles qui se trouvent à moins de 1 km. Elles ne modifient aucune note.</p></div>' +
     '<div class="card"><h2>Enjeux de protection (consultation)</h2><p>Périmètres de protection éloignée, aires d\u2019alimentation de captages et leurs ouvrages, sites de baignade et littoral se consultent sur la carte (bouton « Captages, périmètres, baignades » ou onglet Couches) et dans l\u2019inspecteur. Ils ne modifient aucune note.</p>' +
     '<p class="note warn">Les captages d\u2019eau potable sont des données sensibles : dans la Manche, la BNPE ne localise presque aucun ouvrage plus précisément qu\u2019au centroïde de sa commune (cercles blancs) : leur position affichée est donc indicative. Les périmètres rapprochés et immédiats ne sont accessibles qu\u2019avec un compte Cart\u2019Eaux (ARS).</p></div>' +
-    '<div class="card"><h2>Limites</h2><ul><li>Les cartes de sensibilité classent des secteurs entre eux ; elles ne donnent ni une concentration, ni un risque de dépassement. La carte nitrates n\u2019est pas vérifiée sur les captages.</li><li>La carte des sols (Gis Sol) est une synthèse à petite échelle ; la BDLISA décrit l\u2019entité affleurante, pas l\u2019épaisseur des formations.</li><li>Pour la carte du milieu, les classes en quintiles donnent une vulnérabilité relative au territoire analysé : changer d\u2019emprise change les bornes. Les cartes de sensibilité utilisent toujours des seuils fixes (0,2 / 0,4 / 0,6 / 0,8), choisis pour la lecture et non tirés des analyses.</li><li>L\u2019IDPR recalculé dépend de la maille et du seuil des talwegs ; il peut différer de l\u2019IDPR officiel.</li></ul></div>' +
+    '<div class="card"><h2>Limites</h2><ul><li>Les cartes de sensibilité classent des secteurs entre eux ; elles ne donnent ni une concentration, ni un risque de dépassement. La carte nitrates n\u2019est pas vérifiée sur les captages.</li><li>La carte des sols (Gis Sol) est une synthèse à petite échelle ; la BDLISA décrit l\u2019entité affleurante, pas l\u2019épaisseur des formations.</li><li>Pour les cartes du milieu et du phosphore, les classes en quintiles donnent un classement relatif au territoire analysé : changer d\u2019emprise change les bornes. « Très forte » veut donc dire « parmi les 20 % les plus sensibles », pas « polluée ». La carte des nitrates utilise toujours des seuils fixes (0,2 / 0,4 / 0,6 / 0,8), choisis pour la lecture et non tirés des analyses.</li><li>L\u2019IDPR recalculé dépend de la maille et du seuil des talwegs ; il peut différer de l\u2019IDPR officiel.</li></ul></div>' +
     '<div class="card"><h2>Sources des données</h2><table>' + srcRows + '<tr><td>Relief (MNT)</td><td><a href="https://geoservices.ign.fr/rgealti" target="_blank" rel="noopener">IGN — RGE ALTI®</a></td></tr><tr><td>Recharge des nappes (SIM, 1991-2020)</td><td><a href="https://www.data.gouv.fr/datasets/donnees-changement-climatique-sim-mensuelle" target="_blank" rel="noopener">Météo-France — SIM mensuelle</a></td></tr><tr><td>Zones humides probables</td><td><a href="https://cartes.gouv.fr/rechercher-une-donnee/dataset/MTE_CARTOGRAPHIE-ZONES-HUMIDES" target="_blank" rel="noopener">OFB / INRAE</a></td></tr><tr><td>Géologie, IDPR, altérites (affichage)</td><td><a href="https://infoterre.brgm.fr/" target="_blank" rel="noopener">BRGM — InfoTerre</a></td></tr></table><p class="hint">Données lues en direct, conservées 30 jours dans ce navigateur. Périmètres de protection éloignée : export Cart\u2019Eaux intégré à LYZa ; sites de baignade : liste de la saison 2025.</p></div>';
 }
 
@@ -4329,7 +4329,7 @@ function setCmp(c) {
   S.cmp = c; store('cmp', c); S.crit = null;
   if (OUTS[c].indexOf(S.out) < 0) S.out = 'V';
   $('outSeg').innerHTML = OUTS[c].map(function (o) { return '<button data-out="' + o + '">' + OUT_BTN[o] + '</button>'; }).join('');
-  setPressed('outSeg', 'data-out', S.out); $('outNote').innerHTML = OUT_NOTE[S.out]; $('classSel').disabled = S.out !== 'V';
+  setPressed('outSeg', 'data-out', S.out); $('outNote').innerHTML = OUT_NOTE[S.out]; $('classSel').disabled = S.out === 'N';
   $('cmpESO').setAttribute('aria-pressed', c === 'ESO' ? 'true' : 'false');
   $('cmpESU').setAttribute('aria-pressed', c === 'ESU' ? 'true' : 'false');
   document.documentElement.style.setProperty('--accent-cmp', c === 'ESO' ? 'var(--eso)' : 'var(--esu)');
@@ -4338,7 +4338,7 @@ function setCmp(c) {
   if (S.R) { if (!S.R.idx || !S.R.idx[c]) computeIndices(S.R, c); renderResult(); renderSummary(); }
 }
 function setOut(v) {
-  S.out = v; S.crit = null; setPressed('outSeg', 'data-out', v); $('outNote').innerHTML = OUT_NOTE[v]; $('classSel').disabled = v !== 'V';
+  S.out = v; S.crit = null; setPressed('outSeg', 'data-out', v); $('outNote').innerHTML = OUT_NOTE[v]; $('classSel').disabled = v === 'N';
   if (S.R && !outAvail(S.R, v)) toast('Carte non calculée : la nappe modélisée ou les sols manquent.');
   if (!S.R) $('mtTitle').textContent = OUT_LBL[v] + ' — ' + CMP_LBL[S.cmp];
   buildCritList(); renderResult(); renderSummary();
