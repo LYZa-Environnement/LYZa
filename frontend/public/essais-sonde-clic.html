@@ -6,11 +6,6 @@ var B='https://geoservices.brgm.fr/geologie',G='https://data.geopf.fr/wms-r/wms'
 function gfi(b,l,p,f){var c=m(p[1],p[2]),d=256*2.5/2;return b+'?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetFeatureInfo&LAYERS='+l+'&QUERY_LAYERS='+l+'&STYLES=&CRS=EPSG:3857&BBOX='+[c[0]-d,c[1]-d,c[0]+d,c[1]+d].join(',')+'&WIDTH=257&HEIGHT=257&I=128&J=128&FEATURE_COUNT=5&FORMAT=image/png&INFO_FORMAT='+encodeURIComponent(f);}
 async function go(n,u){try{var r=await fetch(u),x=await r.text();say('## '+n+' | '+r.status+' | '+(r.headers.get('content-type')||'')+' | '+x.replace(/\s+/g,' ').slice(0,900)+'\n');}catch(e){say('## '+n+' | ECHEC '+e.message+'\n');}}
 (async function(){
- for(var l of ['SCAN_H_GEOL50','LITHO_1M_SIMPLIFIEE','EPAISSEUR_ALTERITES','IDPR'])for(var f of ['text/plain','application/vnd.ogc.gml','text/html'])await go(l+' '+f,gfi(B,l,P[0],f));
- for(var i=1;i<3;i++)for(var l of ['SCAN_H_GEOL50','LITHO_1M_SIMPLIFIEE','IDPR','EPAISSEUR_ALTERITES'])await go(l+' '+P[i][0],gfi(B,l,P[i],'text/plain'));
- var cap=await (await fetch(B+'?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetCapabilities')).text();
- say('GetFeatureInfo formats '+((cap.match(/<GetFeatureInfo>[\s\S]*?<DCPType>/)||[''])[0].replace(/\s+/g,' ')));
- say('couches '+(cap.match(/<Layer[^>]*queryable="1"[^>]*>\s*<Name>[^<]+/g)||[]).map(function(s){return s.replace(/[\s\S]*<Name>/,'');}).join(' ').slice(0,2500));
  for(var f of ['application/json','text/plain','text/html'])await go('OFB ZHP '+f,gfi(G,'OFB_ZONES-HUMIDES-PROBABLES',P[2],f));
  var w='https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&COUNT=3&TYPENAMES=';
  for(var i=0;i<2;i++){await go('RPG 2023 '+P[i][0],w+'RPG.2023:parcelles_graphiques&CQL_FILTER='+encodeURIComponent('INTERSECTS(geom,POINT('+P[i][2]+' '+P[i][1]+'))'));}
