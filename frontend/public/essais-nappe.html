@@ -320,11 +320,12 @@ table.tt tr{cursor:pointer}
           <summary style="cursor:pointer;font-family:var(--font-heading);font-weight:800">Nappe modélisée <small style="font-weight:600;color:var(--ink-dim)">Dupuit, 2D</small></summary>
           <div style="margin-top:8px">
             <p class="hint" style="margin-top:0">Nappe libre moyenne, calculée en 2D (Dupuit, régime permanent) : aquifère d'épaisseur b sous le relief, l'eau ressort partout où la nappe atteint le sol. Même principe que les modèles de Géosciences Rennes sur la côte ouest de la Manche (Gauvain, 2022).</p>
-            <label class="tog"><input type="checkbox" id="gwZns" checked> <span><b>Utiliser la profondeur modélisée pour la zone non saturée</b><br><span class="hint" style="margin:0">Décochez pour revenir à la hauteur au-dessus du cours d'eau. Sur les piézomètres de 30 m ou moins de la Manche, l'écart médian est de 0,7 m avec le modèle et de 3,6 m avec cette hauteur.</span></span></label>
+            <label class="tog"><input type="checkbox" id="gwZns" checked> <span><b>Utiliser la profondeur modélisée pour la zone non saturée</b><br><span class="hint" style="margin:0">Décochez pour revenir à la hauteur au-dessus du cours d'eau. Sur les piézomètres de 30 m ou moins de la Manche, l'écart médian est de 1,1 m avec le modèle et de 3,4 m avec cette hauteur.</span></span></label>
             <label class="tog"><input type="checkbox" id="gwZh" checked> <span><b>Renforcer les « zones saturées » des eaux superficielles</b><br><span class="hint" style="margin:0">Les secteurs où la nappe modélisée déborde comptent comme zones saturées.</span></span></label>
             <label class="tog"><input type="checkbox" id="gwCal" checked> <span><b>Caler la perméabilité sur les ruisseaux</b><br><span class="hint" style="margin:0">Baisse K là où un ruisseau est cartographié et que le modèle ne le retrouve pas (têtes de bassin). Calage fait à 75 m sur toute la Manche.</span></span></label>
-            <p class="hint">Paramètres par lithologie (valeurs de la bibliographie, survolez une ligne pour la source). K : perméabilité de la tranche aquifère ; b : épaisseur perméable sous la surface ; recharge : drainage moyen 1991-2020 de Météo-France (SIM, mailles de 8 km), dont chaque lithologie retient la part « Infiltration » ; ne : porosité de drainage. Le bouton « Hautes et basses eaux » simule une année moyenne mois par mois (moins d'une minute pour la Manche entière sur un ordinateur récent).</p>
+            <p class="hint">Paramètres par lithologie (valeurs de la bibliographie, survolez une ligne pour la source). K : perméabilité de la tranche aquifère ; b : épaisseur perméable sous la surface ; recharge : drainage moyen 1991-2020 de Météo-France (SIM, mailles de 8 km), dont chaque lithologie retient la part « Infiltration » ; ne : porosité de drainage. Le bouton « Hautes et basses eaux » simule une année moyenne mois par mois (environ une minute pour la Manche entière sur un ordinateur récent).</p>
             <div id="gwTbl"></div>
+            <div class="row" style="margin-top:8px"><label for="gwDecI" style="flex:1">Socle : profondeur (m) sur laquelle K est divisé par 2,7<br><span class="hint" style="margin:0">Roche plus fissurée en haut qu'en bas. 0 : K uniforme.</span></label><input type="number" id="gwDecI" min="0" max="200" step="1" style="width:70px"></div>
             <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap">
               <button class="btn ghost" id="gwReset">Valeurs de la bibliographie</button>
               <button class="btn ghost" id="gwSais" disabled>Hautes et basses eaux</button>
@@ -872,7 +873,7 @@ function relaxGW(g, W, maxIt, tol, om) {
   var act = new Uint8Array(w * h).fill(1), EPS, st = 0; for (x = 0; x < w * h; x++) if (!fix[x]) st += K[x] * B[x];
   EPS = Math.max(1e-7, Math.min(1e-4, 2e-3 * tot / (st || 1)));   // seules les mailles dont le voisinage bouge encore sont recalculées
   var A = g.A, C = g.C, H = new Float64Array(w * h); for (x = 0; x < w * h; x++) if (fix[x] !== 9) H[x] = thickGW(g, x, W[x]);
-  var SC = g.SC || null, SU = g.SU || null, ZT = g.ZT, WP = g.WP; if (SC) EPS = Math.min(EPS, msgEPS);   // emmagasinement (régime transitoire) : SC = ne·surface/pas de temps, WP = charge au pas précédent
+  var SC = g.SC || null, WP = g.WP; if (SC) EPS = Math.min(EPS, msgEPS);   // emmagasinement (régime transitoire) : SC = ne·surface/pas de temps, WP = charge au pas précédent
   for (it = 0; it < maxIt; it++) {
     mx = 0; var fw = !(it & 1);   // mx : part de la recharge dont le bilan n'est pas encore équilibré
     for (var yy = 0; yy < h; yy++) {
@@ -890,10 +891,7 @@ function relaxGW(g, W, maxIt, tol, om) {
             if (dw > 0) { var hn = H[n]; f += kh * hn * dw; df += kh * hn; }
             else { f += kh * hu * dw; df += kh * (hu - dw * dh); }
           }
-          if (SC) {
-            f += SC[c] * (WP[c] - u); df += SC[c];
-            if (SU && SU[c]) { var zt = ZT[c], ex = SU[c]; f += ex * ((WP[c] > zt ? WP[c] - zt : 0) - (u > zt ? u - zt : 0)); if (u > zt) df += ex; }   // couche supérieure (altérites) : emmagasinement en plus
-          }
+          if (SC) { f += SC[c] * (WP[c] - u); df += SC[c]; }
           if (nt === 0 && !(u >= zc && f > 0)) mx += f < 0 ? -f : f;
           u += f / df; if (u < zb + 1e-3) u = zb + 1e-3; if (u > zc) u = zc;
         }
@@ -1003,16 +1001,13 @@ function saison(msg) {
   var E = res[h >> 1], nl = msg.lev != null ? msg.lev : Math.max(1, Math.min(6, Math.round(Math.log(150 / E) / Math.LN2)));
   var b0 = Math.min(nl, msg.base != null ? msg.base : E < 30 ? Math.round(Math.log(45 / E) / Math.LN2) : 0), SC = new Float32Array(N), Wf0 = g0.W, Wf = Float64Array.from(Wf0);
   for (y = 0; y < h; y++) for (x = 0; x < w; x++) { c = y * w + x; if (!g0.fix[c]) SC[c] = (nm[g0.cls ? g0.cls[c] : 0] || 0.02) * res[y] * res[y] / dt; }
-  // deux couches : au-dessus de la profondeur da (m), porosité na à la place de ne
-  var SU = null, ZT = null;
-  if (msg.na) { SU = new Float32Array(N); ZT = new Float32Array(N); for (y = 0; y < h; y++) for (x = 0; x < w; x++) { c = y * w + x; if (g0.fix[c]) continue; k = g0.cls ? g0.cls[c] : 0; SU[c] = msg.da[k] > 0 ? (msg.na[k] - nm[k]) * res[y] * res[y] / dt : 0; ZT[c] = g0.z[c] - (msg.da[k] || 0); } }
-  var L = [{ w: w, h: h, z: g0.z, K: g0.K, B: g0.B, RA0: g0.RA, RA: g0.RA, fix: g0.fix, wf: g0.wf, A: g0.A, C: g0.C, E0: g0.E0, W: Wf, S0: SC, SU: SU, ZT: ZT }];
+  var L = [{ w: w, h: h, z: g0.z, K: g0.K, B: g0.B, RA0: g0.RA, RA: g0.RA, fix: g0.fix, wf: g0.wf, A: g0.A, C: g0.C, E0: g0.E0, W: Wf, S0: SC }];
   for (l = 1; l <= nl; l++) { // emmagasinement sommé, charge moyenne puis équilibrée à cette échelle
     var p = L[l - 1]; p.RA = p.RA0; if (Math.min(p.w, p.h) < 16) break;
-    var q = coarsenGW(p), n = q.w * q.h, S2 = new Float32Array(n), U2 = SU ? new Float32Array(n) : null, T2 = SU ? new Float32Array(n) : null, W2 = new Float64Array(n), n2 = new Uint8Array(n);
-    for (y = 0; y < p.h; y++) for (x = 0; x < p.w; x++) { c = y * p.w + x; if (p.fix[c] === 9) continue; k = (y >> 1) * q.w + (x >> 1); S2[k] += p.S0[c]; if (SU) { U2[k] += p.SU[c]; T2[k] += p.z[c] - p.ZT[c]; } W2[k] += p.W[c]; n2[k]++; }
-    for (k = 0; k < n; k++) { if (n2[k]) { W2[k] /= n2[k]; if (SU) T2[k] = q.z[k] - T2[k] / n2[k]; } if (q.fix[k] === 1) W2[k] = q.wf[k]; else if (q.fix[k] !== 9) W2[k] = Math.min(q.z[k], Math.max(q.z[k] - q.B[k] + 1e-3, W2[k])); }
-    relaxGW(q, W2, l === b0 ? 3000 : 400, l === b0 ? 1e-4 : 1e-3, 1.75); q.RA0 = q.RA; q.S0 = S2; q.SU = U2; q.ZT = T2; q.W = W2; L.push(q);
+    var q = coarsenGW(p), n = q.w * q.h, S2 = new Float32Array(n), W2 = new Float64Array(n), n2 = new Uint8Array(n);
+    for (y = 0; y < p.h; y++) for (x = 0; x < p.w; x++) { c = y * p.w + x; if (p.fix[c] === 9) continue; k = (y >> 1) * q.w + (x >> 1); S2[k] += p.S0[c]; W2[k] += p.W[c]; n2[k]++; }
+    for (k = 0; k < n; k++) { if (n2[k]) W2[k] /= n2[k]; if (q.fix[k] === 1) W2[k] = q.wf[k]; else if (q.fix[k] !== 9) W2[k] = Math.min(q.z[k], Math.max(q.z[k] - q.B[k] + 1e-3, W2[k])); }
+    relaxGW(q, W2, l === b0 ? 3000 : 400, l === b0 ? 1e-4 : 1e-3, 1.75); q.RA0 = q.RA; q.S0 = S2; q.W = W2; L.push(q);
   }
   L.forEach(function (o) { o.SC = o.S0; o.RA = new Float32Array(o.w * o.h); o.D = new Float32Array(o.w * o.h); });
   var L0 = L[b0], n0 = L0.w * L0.h, W0 = Float64Array.from(L0.W), hi = new Float32Array(n0).fill(-1e9), lo = new Float32Array(n0).fill(1e9), Y = msg.years || 2, its = 0, mxs = 0;
@@ -1039,7 +1034,7 @@ function saison(msg) {
         for (var jj = 0; jj < 2; jj++) for (var ii = 0; ii < 2; ii++) { var aa = x0 + ii, bb = y0 + jj; if (aa < 0 || bb < 0 || aa >= u.w || bb >= u.h) continue; k = bb * u.w + aa; if (u.fix[k] === 9) continue; var t = (1 - Math.abs(gx - aa)) * (1 - Math.abs(gy - bb)); sd += t * u.D[k]; sw += t; }
         if (sw > 0) W[c] = Math.min(g.z[c], Math.max(g.z[c] - g.B[c] + 1e-3, W[c] + sd / sw));
       }
-      var info = relaxGW(g, W, l > b0 ? 150 : msg.sw || 40, (l > b0 ? 0.003 : msg.tol || 0.01) / Math.max(fr, 0.05), msg.om || 1.5);
+      var info = relaxGW(g, W, l > b0 ? 150 : msg.sw || 25, (l > b0 ? 0.003 : msg.tol || 0.02) / Math.max(fr, 0.05), msg.om || 1.5);
       if (l > b0) for (c = 0; c < gn; c++) g.D[c] = W[c] - g.WP[c]; else { its += info.it; mxs = Math.max(mxs, info.mx * fr); }
     }
     if (msg.progress) msg.progress((yr * 12 + m + 1) + ' / ' + Y * 12);
@@ -1049,7 +1044,7 @@ function saison(msg) {
     if (!P.length || b0) continue;
     F.fill(0);
     for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
-      c = y * w + x; if (g.fix[c]) continue; F[c] += g.RA[c] + SC[c] * (g.WP[c] - W[c]); if (SU) F[c] += SU[c] * (Math.max(0, g.WP[c] - ZT[c]) - Math.max(0, W[c] - ZT[c]));
+      c = y * w + x; if (g.fix[c]) continue; F[c] += g.RA[c] + SC[c] * (g.WP[c] - W[c]);
       for (d = 0; d < 4; d++) { var a = x + NB4X[d], b = y + NB4Y[d]; if (a < 0 || b < 0 || a >= w || b >= h) continue; var e = b * w + a, f = fluxGW(g, c, e); if (f > 0) { F[c] -= f; if (!g.fix[e]) F[e] += f; } }
     }
     for (c = 0; c < N; c++) S[c] = !g.fix[c] && W[c] >= g.z[c] - 1e-3 && F[c] > 0 ? F[c] : 0;
@@ -2415,7 +2410,7 @@ var LITHO = [
     src: 'Unités imperméables BDLISA : nappe perchée ou sub-affleurante ; les forages qui les traversent captent souvent une nappe captive plus profonde (valeurs génériques)' }
 ];
 var LITHO_IX = {}; LITHO.forEach(function (c, k) { LITHO_IX[c.id] = k; });
-var GW = { zns: store('gwZns') !== false, zh: store('gwZh') !== false, cal: store('gwCal') !== false, P: store('gwP') || {} };
+var GW = { zns: store('gwZns') !== false, zh: store('gwZh') !== false, cal: store('gwCal') !== false, dec: store('gwDec'), P: store('gwP') || {} };
 function gwPar(k) { var c = LITHO[k], o = GW.P[c.id] || {}; return { K: o.K != null ? o.K : c.K, b: o.b != null ? o.b : c.b, f: o.f != null ? o.f : c.f, ne: o.ne != null ? o.ne : c.ne }; }
 // porosités de drainage (fraction) par lithologie, pour les temps de séjour
 function gwNe() { return LITHO.map(function (c, k) { return gwPar(k).ne / 100; }); }
@@ -2443,7 +2438,9 @@ function alterFactor(p) {
 function alterLabel(f) { return f > 1 ? 'altérites sableuses (K × 2)' : f < 1 ? 'altérites argileuses (K × 0,6)' : 'altérites à lithologie mixte'; }
 
 /* Paramètres maillés */
-function gwDec() { return GW.dec > 0 ? GW.dec : 0; }   // profondeur caractéristique (m) de décroissance de K dans le socle
+// Socle : K décroît avec la profondeur, exp(−profondeur / gwDec), à transmissivité totale K × b inchangée ; 0 = K uniforme
+var DEC0 = 8;
+function gwDec() { return GW.dec != null ? GW.dec : DEC0; }
 // Recharge : drainage moyen d'Isba (chaîne SIM de Météo-France, 1991-2020, mailles de 8 km), interpolé en mm/an
 var SIM = JSON.parse(($('data-sim') || {}).textContent || 'null');
 function simRaster(R) {
@@ -2689,6 +2686,8 @@ function initNappe() {
     $(id).checked = GW[key];
     $(id).addEventListener('change', function () { GW[key] = this.checked; store(id, GW[key]); var R = S.R; if (R) { R.scores = {}; R.idx = null; R.means = null; R.fac = null; R.brk = null; } gwUpdateCard(); buildCritList(); renderResult(); });
   };
+  $('gwDecI').value = gwDec();
+  $('gwDecI').addEventListener('change', function () { var v = parseFloat(String(this.value).replace(',', '.')); if (!(v === 0 || (v >= 2 && v <= 200))) { toast('Entre 2 et 200 m, ou 0 pour une perméabilité uniforme'); this.value = gwDec(); return; } GW.dec = v; store('gwDec', v); gwRecompute(); });
   tog('gwZns', 'zns'); tog('gwZh', 'zh');
   $('gwCal').checked = GW.cal;
   $('gwCal').addEventListener('change', function () { GW.cal = this.checked; store('gwCal', GW.cal); gwRecompute(); });
@@ -2702,7 +2701,7 @@ function initNappe() {
     (GW.P[t.dataset.gw] = GW.P[t.dataset.gw] || {})[t.dataset.f] = v; store('gwP', GW.P);
     if (t.dataset.f === 'ne') { ptRefresh(); if (S.R && S.R.gwHi) { gwSaisonOff(S.R); gwUpdateCard(); if (saisonLayers().some(function (it) { return it.on; })) gwSaison(); updateLegend(); } } else gwRecompute();  // la porosité ne change que les temps de séjour et le battement
   });
-  $('gwReset').addEventListener('click', function () { if (S.R) S.R.gwMloc = null; GW.P = {}; store('gwP', GW.P); tb.innerHTML = gwTableHtml(); gwRecompute(); });
+  $('gwReset').addEventListener('click', function () { if (S.R) S.R.gwMloc = null; GW.P = {}; store('gwP', GW.P); GW.dec = DEC0; store('gwDec', DEC0); $('gwDecI').value = DEC0; tb.innerHTML = gwTableHtml(); gwRecompute(); });
   $('gwCalib').addEventListener('click', async function () {
     var R = S.R; if (!R || !R.gwDepth) return; var b = this, t0 = b.textContent; b.disabled = true; b.textContent = 'Calage…';
     try {
@@ -4480,7 +4479,7 @@ if (window.L) boot(); else window.addEventListener('load', boot);
 (function(){
  var bt=document.createElement('button'),out=document.createElement('div'),inp=document.createElement('textarea');bt.textContent='LANCER ESSAIS';inp.setAttribute('aria-label','essais');
  bt.style.cssText='position:fixed;left:700px;top:20px;z-index:9999';inp.style.cssText='position:fixed;left:700px;top:50px;z-index:9999;width:300px;height:50px';out.style.cssText='position:fixed;left:10px;top:120px;z-index:9999;background:#fff;font-size:10px;width:1380px;max-height:760px;overflow:auto';document.body.append(bt,inp,out);
- inp.value='[{"n":"ref"},{"n":"dec8","dec":8},{"n":"dec5","dec":5},{"n":"dec8 d5 na4 ne.5","dec":8,"na":4,"nb":0.5,"d":5},{"n":"dec8 d5 na4 ne1 socle","dec":8,"na":4,"nb":1,"d":5,"cl":["schiste","gres","granite","volc"]},{"n":"dec8 recale","dec":8,"rc":1}]';
+ inp.value='[{"n":"final"},{"n":"final sans calage","nc":1}]';
  var say=function(t){var p=document.createElement('p');p.style.margin='2px';p.textContent=t;out.append(p);};
  var f=function(x,d){return x===x&&x!=null?(+x).toFixed(d==null?1:d):'-'};
  var med=function(a){a=a.slice().sort(function(x,y){return x-y});return a.length?a[a.length>>1]:NaN};
@@ -4502,7 +4501,7 @@ if (window.L) boot(); else window.addEventListener('load', boot);
   var pts=O.map(function(s){return{i:G.idx(s.lon,s.lat)}}).concat(Q.map(function(s){return{i:G.idx(s.lon,s.lat),area:s.bv}}));
   say('essai | ≤30 med rho biais | tous med rho biais | ZH | réseau têtes | HE: med rho biais | BE: med rho biais | battement obs mod rho écart | ONDE rho | débit étiage(aoû-oct) obs mod rho | hiver obs mod | an obs mod | s');
   var LI=JSON.parse(inp.value),rec0=simRaster(R);
-  for(var q of LI){try{GW.P={};R.gwMloc=null;GW.cal=!q.nc;GW.dec=q.dec||0;R.gwRec=q.u?new Float32Array(G.N).fill(260):rec0;
+  for(var q of LI){try{GW.P={};R.gwMloc=null;GW.cal=!q.nc;GW.dec=q.dec!=null?q.dec:null;R.gwRec=q.u?new Float32Array(G.N).fill(260):rec0;
    if(q.rc)await gwCalib(R);
    var t0=Date.now();await runNappe(R);var t1=Date.now();
    var ne=gwNe().map(function(v,k){return k<=LITHO_IX.volc?v*(q.ns||1):v*(q.nx||1)});if(q.ne)Object.keys(q.ne).forEach(function(k){ne[LITHO_IX[k]]=q.ne[k]/100});
