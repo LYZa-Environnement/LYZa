@@ -300,8 +300,8 @@ table.tt tr{cursor:pointer}
             <span class="hint" style="margin:0">Enjeux de protection, pour information.</span>
           </div>
           <div class="row" style="margin-top:8px;gap:8px;align-items:flex-start">
-            <button class="chip" id="preBtn" aria-pressed="false" style="flex:none">Installations, stations, cultures</button>
-            <span class="hint" style="margin:0">Pressions, pour information : hors calcul.</span>
+            <button class="chip" id="preBtn" aria-pressed="false" style="flex:none">Installations, stations</button>
+            <span class="hint" style="margin:0">Pressions, pour information : hors calcul. Cultures dans l'onglet Couches.</span>
           </div>
           <p class="hint">Cliquez n'importe où sur la carte, ou sur un point (ICPE, station, captage…), pour ouvrir l'inspecteur : valeurs, facteurs qui les expliquent, pressions et enjeux à proximité.</p>
         </div>
@@ -4279,7 +4279,7 @@ function buildMethod() {
     '<li><b>IDPR recalculé</b> : rapport entre la distance au réseau théorique (talwegs issus du MNT) et la distance au réseau réel (BD CARTO®), × 1000, borné à 2000 (principe de l\u2019IDPR du BRGM, Mardhel et al., 2021). Sous 1000, l\u2019infiltration domine ; au-dessus, le ruissellement. Par défaut, le seuil des talwegs est choisi pour que le réseau théorique ait la même densité que le réseau réel. L\u2019IDPR officiel du BRGM est disponible dans l\u2019onglet Couches pour comparaison.</li>' +
     '<li><b>Zone non saturée</b> : profondeur de la nappe modélisée (voir la carte « Nappe modélisée »). En option, hauteur au-dessus du drain (HAND, Rennó et al., 2008) : dénivelé entre un point et le cours d\u2019eau ou l\u2019exutoire marin vers lequel il s\u2019écoule.</li>' +
     '<li><b>Indice d\u2019humidité (TWI)</b> : ln(aire drainée spécifique / tan pente) (Beven et Kirkby, 1979), complété par les zones humides probables de l\u2019OFB.</li></ul></div>' +
-    '<div class="card"><h2>Pressions (consultation)</h2><p>Installations classées (Géorisques, hors sites « non ICPE »), stations d\u2019épuration en service (Sandre) et cultures déclarées à la PAC (registre parcellaire graphique 2023) se superposent à la carte avec le bouton « Installations, stations, cultures » ou l\u2019onglet Couches. L\u2019inspecteur liste celles qui se trouvent à moins de 1 km. Elles ne modifient aucune note.</p></div>' +
+    '<div class="card"><h2>Pressions (consultation)</h2><p>Installations classées (Géorisques, hors sites « non ICPE »), stations d\u2019épuration en service (Sandre) et cultures déclarées à la PAC (registre parcellaire graphique 2023) se superposent à la carte : les deux premières avec le bouton « Installations, stations », toutes dans l\u2019onglet Couches (les cultures recouvrent la carte : jouez sur leur opacité). L\u2019inspecteur liste celles qui se trouvent à moins de 1 km. Elles ne modifient aucune note.</p></div>' +
     '<div class="card"><h2>Enjeux de protection (consultation)</h2><p>Périmètres de protection éloignée, aires d\u2019alimentation de captages et leurs ouvrages, sites de baignade et littoral se consultent sur la carte (bouton « Captages, périmètres, baignades » ou onglet Couches) et dans l\u2019inspecteur. Ils ne modifient aucune note.</p>' +
     '<p class="note warn">Les captages d\u2019eau potable sont des données sensibles : dans la Manche, la BNPE ne localise presque aucun ouvrage plus précisément qu\u2019au centroïde de sa commune (cercles blancs) : leur position affichée est donc indicative. Les périmètres rapprochés et immédiats ne sont accessibles qu\u2019avec un compte Cart\u2019Eaux (ARS).</p></div>' +
     '<div class="card"><h2>Limites</h2><ul><li>Les cartes de sensibilité classent des secteurs entre eux ; elles ne donnent ni une concentration, ni un risque de dépassement. La carte nitrates n\u2019est pas vérifiée sur les captages.</li><li>La carte des sols (Gis Sol) est une synthèse à petite échelle ; la BDLISA décrit l\u2019entité affleurante, pas l\u2019épaisseur des formations.</li><li>Pour les cartes du milieu et du phosphore, les classes en quintiles donnent un classement relatif au territoire analysé : changer d\u2019emprise change les bornes. « Très forte » veut donc dire « parmi les 20 % les plus sensibles », pas « polluée ». La carte des nitrates utilise toujours des seuils fixes (0,2 / 0,4 / 0,6 / 0,8), choisis pour la lecture et non tirés des analyses.</li><li>L\u2019IDPR recalculé dépend de la maille et du seuil des talwegs ; il peut différer de l\u2019IDPR officiel.</li></ul></div>' +
@@ -4414,7 +4414,7 @@ function boot() {
   $('talAuto').addEventListener('change', function () { if (S.R) toast('Ce réglage s\u2019appliquera au prochain calcul.'); });
   $('runBtn').addEventListener('click', onRun);
   // couches de consultation, sans effet sur les notes
-  [['enjBtn', ['ppe', 'aac', 'aacpts', 'baignade']], ['preBtn', ['rpg', 'icpe', 'step']]].forEach(function (b) {
+  [['enjBtn', ['ppe', 'aac', 'aacpts', 'baignade']], ['preBtn', ['icpe', 'step']]].forEach(function (b) {
     $(b[0]).addEventListener('click', function () {
       var on = !b[1].every(function (k) { return LAY[k].on; });
       b[1].forEach(function (k) { if (!!LAY[k].on === on) return; var cb = $('cb-' + k); if (cb) { cb.checked = on; cb.closest('.lyr').classList.toggle('on', on); } toggleLayer(LAY[k], on); });
