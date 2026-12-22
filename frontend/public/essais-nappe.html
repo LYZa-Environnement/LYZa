@@ -323,10 +323,11 @@ table.tt tr{cursor:pointer}
             <label class="tog"><input type="checkbox" id="gwZns" checked> <span><b>Utiliser la profondeur modélisée pour la zone non saturée</b><br><span class="hint" style="margin:0">Décochez pour revenir à la hauteur au-dessus du cours d'eau. Sur les piézomètres de 30 m ou moins de la Manche, l'écart médian est de 0,7 m avec le modèle et de 3,6 m avec cette hauteur.</span></span></label>
             <label class="tog"><input type="checkbox" id="gwZh" checked> <span><b>Renforcer les « zones saturées » des eaux superficielles</b><br><span class="hint" style="margin:0">Les secteurs où la nappe modélisée déborde comptent comme zones saturées.</span></span></label>
             <label class="tog"><input type="checkbox" id="gwCal" checked> <span><b>Caler la perméabilité sur les ruisseaux</b><br><span class="hint" style="margin:0">Baisse K là où un ruisseau est cartographié et que le modèle ne le retrouve pas (têtes de bassin). Calage fait à 75 m sur toute la Manche.</span></span></label>
-            <p class="hint">Paramètres par lithologie (valeurs de la bibliographie, survolez une ligne pour la source). K : perméabilité de la tranche aquifère ; b : épaisseur perméable sous la surface ; recharge moyenne annuelle.</p>
+            <p class="hint">Paramètres par lithologie (valeurs de la bibliographie, survolez une ligne pour la source). K : perméabilité de la tranche aquifère ; b : épaisseur perméable sous la surface ; recharge : drainage moyen 1991-2020 de Météo-France (SIM, mailles de 8 km), dont chaque lithologie retient la part « Infiltration » ; ne : porosité de drainage. Le bouton « Hautes et basses eaux » simule une année moyenne mois par mois (environ une minute pour la Manche entière).</p>
             <div id="gwTbl"></div>
             <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap">
               <button class="btn ghost" id="gwReset">Valeurs de la bibliographie</button>
+              <button class="btn ghost" id="gwSais" disabled>Hautes et basses eaux</button>
               <button class="btn ghost" id="gwCalib" disabled>Recaler sur ce calcul</button>
               <button class="btn ghost" id="gwCheck" disabled>Contrôler avec les piézomètres</button>
             </div>
@@ -2366,10 +2367,10 @@ function computeFactorMap(R, cmp, out) {
    ========================================================================== */
 var SEC_AN = 31557600;
 // Classes lithologiques et valeurs par défaut (K : perméabilité horizontale efficace de la tranche
-// aquifère ; b : épaisseur perméable sous la surface ; p : recharge moyenne).
+// aquifère ; b : épaisseur perméable sous la surface ; f : part (%) de la recharge Météo-France retenue ; ne : porosité de drainage).
 var LITHO = [
-  { id: 'schiste', label: 'Socle schisteux (Briovérien, schistes, siltites)', K: 2e-5, b: 30, f: 100, ne: 2,
-    src: 'Calage sur le réseau hydrographique de 24 bassins de socle du Massif armoricain : K effectif 1,0·10⁻⁵ à 1,1·10⁻⁴ m/s, K/R de 1 400 à 19 700, aquifère de 30 m parallèle à la topographie (Abhervé et al., HESS 2023) ; bassin du Canut (Briovérien) : K 1,8·10⁻⁵ m/s pour R 215 mm/an ; horizon fissuré 10⁻⁶–10⁻⁴ m/s (SIGES Bretagne)' },
+  { id: 'schiste', label: 'Socle schisteux (Briovérien, schistes, siltites)', K: 2e-5, b: 30, f: 100, ne: 1,
+    src: 'Porosité de drainage 1 % : retenue sur les débits d\u2019étiage de la Manche, entre les 0,1 % du Canut (schistes) et les 2,2 % du Nançon (granite) calés par Abhervé et al. (2024). Calage sur le réseau hydrographique de 24 bassins de socle du Massif armoricain : K effectif 1,0·10⁻⁵ à 1,1·10⁻⁴ m/s, K/R de 1 400 à 19 700, aquifère de 30 m parallèle à la topographie (Abhervé et al., HESS 2023) ; bassin du Canut (Briovérien) : K 1,8·10⁻⁵ m/s pour R 215 mm/an ; horizon fissuré 10⁻⁶–10⁻⁴ m/s (SIGES Bretagne)' },
   { id: 'granite', label: 'Socle granitique et gneissique (arènes)', K: 3e-5, b: 30, f: 100, ne: 4,
     src: 'Arènes ~10⁻⁶ m/s, porosité 7–8 %, horizon fissuré dense sur 10–15 m (SIGES Normandie, Lachassagne et al. 2015) ; K effectif de bassin 10⁻⁵–10⁻⁴ m/s sur 30 m (Abhervé et al., HESS 2023)' },
   { id: 'gres', label: 'Grès, quartzites et schistes paléozoïques', K: 2e-5, b: 30, f: 100, ne: 2,
@@ -2449,6 +2450,7 @@ async function runNappe(R) {
   if (!R || !R.runId) return;
   var G = R.G, P = gwRasters(R), z = R.z.slice();
   var o = await Work.run({ cmd: 'nappe', runId: R.runId, z: z, K: P.K, b: P.b, p: P.p, a: P.a, cls: P.cls.slice(), dom: Uint8Array.from(R.dom) });
+  gwSaisonOff(R);
   R.gwDepth = o.depth; R.gwSat = o.sat; R.gwHead = o.head; R.gwErr = o.err; R.gwNet = o.net; R.gwK = P.K; R.gwCls = P.cls; R.gwVer = (R.gwVer || 0) + 1;
   var i, qs = new Float32Array(G.N); for (i = 0; i < G.N; i++) { var c8 = o.sat[i]; qs[i] = c8 > 0 && c8 < 255 ? c8 / 254 : NaN; } R.gwQs = qs;
   // accord avec les zones humides probables (OFB) : part sous 1 m de profondeur, dedans et dehors
@@ -2463,6 +2465,30 @@ async function runNappe(R) {
   R.gwStat = { inZh: a[3] ? a[2] / a[3] : NaN, outZh: a[1] ? a[0] / a[1] : NaN, nZh: a[3], handIn: a[3] ? hb[0] / a[3] : NaN, handOut: a[1] ? hb[1] / a[1] : NaN };
   R.scores = {}; R.idx = null; R.means = null; R.fac = null; R.brk = null;
   return R.gwStat;
+}
+/* Hautes et basses eaux d'une année moyenne (régime transitoire, à la demande) */
+var SAIS = { run: null, again: false };
+function saisonLayers() { return [LAY.r_gwh, LAY.r_gwl, LAY.r_gwb]; }
+function gwSaisonOff(R) { R.gwHi = R.gwLo = R.gwBat = null; R.gwSais = null; saisonLayers().forEach(function (it) { if (it && it.layer) { map.removeLayer(it.layer); it.layer = null; } }); }
+async function gwSaison() {
+  var R = S.R; if (!R || !R.gwDepth) return; if (SAIS.run) { SAIS.again = SAIS.run !== R || SAIS.again; return; }
+  SAIS.run = R; var b = $('gwSais'), t0 = Date.now(), ver = R.gwVer, ne = gwNe(), on = function (f) { saisonLayers().forEach(function (it) { if (it.on) f(it); }); };
+  var stale = function () { return S.R !== R || R.gwVer !== ver || gwNe().join() !== ne.join(); };
+  if (b) { b.disabled = true; b.textContent = 'Hautes et basses eaux…'; } on(function (it) { layerStatus(it, 'calcul…'); });
+  try {
+    var o = await Work.run({ cmd: 'saison', runId: R.runId, ne: ne, frac: SIM.mois }, null, function (t) { if (b) b.textContent = 'Mois ' + t; on(function (it) { layerStatus(it, 'mois ' + t); }); });
+    if (!stale()) {
+      var N = R.G.N, bat = new Float32Array(N), A = [], n = 0, i; for (i = 0; i < N; i++) { bat[i] = o.lo[i] - o.hi[i]; if (R.dom[i] && bat[i] === bat[i] && !(R.gwSat[i] === 255) && (n++ % 11 === 0)) A.push(bat[i]); }
+      A.sort(function (x, y) { return x - y; });
+      R.gwHi = o.hi; R.gwLo = o.lo; R.gwBat = bat; R.gwSais = { med: A[A.length >> 1], p90: A[Math.floor(A.length * 0.9)], s: (Date.now() - t0) / 1000 };
+      if (!saisonLayers().some(function (it) { return it.on; })) { LAY.r_gwh.on = true; var cb = $('cb-r_gwh'); if (cb) { cb.checked = true; cb.closest('.lyr').classList.add('on'); } }
+      on(function (it) { toggleLayer(it, true); });
+      if (typeof refreshInspector === 'function') refreshInspector();
+      toast('Hautes et basses eaux calculées en ' + fmtNum(R.gwSais.s, 0) + ' s. Trois couches : hautes eaux, basses eaux, battement.');
+    }
+  } catch (e) { if (!stale()) { on(function (it) { layerStatus(it, 'échec du calcul', true); }); toast('Hautes et basses eaux : ' + e.message); } }
+  var redo = stale(); SAIS.run = null; SAIS.again = false; if (b) b.textContent = 'Hautes et basses eaux'; gwUpdateCard();
+  if (redo && S.R && S.R.gwDepth && saisonLayers().some(function (it) { return it.on; })) gwSaison();
 }
 function gwZns(R) { return GW.zns && R && R.gwDepth; }
 function gwZh(R) { return GW.zh && R && R.gwSat; }
@@ -2479,7 +2505,8 @@ function fmtK(k) { var e = Math.floor(Math.log10(k)), m = k / Math.pow(10, e); r
 function gwHtml(R, i) {
   var g = gwAt(R, i); if (!g) return '';
   var T = g.K * g.b, h = '<section><h3>Nappe modélisée <small>Dupuit, régime permanent</small></h3><table class="cr">';
-  h += '<tr><td><b>Profondeur de la nappe</b><br><small>' + (g.drain ? 'cours d\u2019eau ou littoral : nappe à la surface' : g.sat ? 'nappe affleurante : ' + fmtNum(100 * g.qs, 0) + ' % de l\u2019eau arrivant ici ressort en surface' : 'moyenne annuelle, recharge constante') + '</small></td><td><b>' + (g.depth === g.depth ? fmtNum(g.depth, 1) + ' m' : '—') + '</b></td></tr>';
+  h += '<tr><td><b>Profondeur de la nappe</b><br><small>' + (g.drain ? 'cours d\u2019eau ou littoral : nappe à la surface' : g.sat ? 'nappe affleurante : ' + fmtNum(100 * g.qs, 0) + ' % de l\u2019eau arrivant ici ressort en surface' : 'moyenne annuelle') + '</small></td><td><b>' + (g.depth === g.depth ? fmtNum(g.depth, 1) + ' m' : '—') + '</b></td></tr>';
+  if (R.gwHi) h += '<tr><td>Hautes eaux · basses eaux<br><small>année moyenne 1991-2020 ; battement ' + fmtNum(R.gwBat[i], 1) + ' m</small></td><td>' + (R.gwHi[i] === R.gwHi[i] ? fmtNum(R.gwHi[i], 1) + ' m · ' + fmtNum(R.gwLo[i], 1) + ' m' : '—') + '</td></tr>';
   h += '<tr><td><b>Lithologie retenue</b><br><small>' + esc(g.cls.label) + (g.alt ? ' · ' + esc(g.alt) : '') + '</small></td><td></td></tr>';
   h += '<tr><td>Perméabilité · épaisseur · recharge<br><small>transmissivité ' + fmtNum(T * 86400, T * 86400 < 10 ? 1 : 0) + ' m²/j' + (g.K < 0.97 * g.K0 ? ' · K × ' + fmtNum(g.K / g.K0, 2) + ' par calage sur les ruisseaux' : '') + '</small></td><td>' + fmtK(g.K) + '<br>' + fmtNum(g.b, 0) + ' m · ' + fmtNum(g.p, 0) + ' mm/an</td></tr>';
   if (g.head === g.head) h += '<tr><td>Cote de la nappe<br><small>épaisseur saturée ' + fmtNum(Math.max(0, g.b - g.depth), 0) + ' m sur ' + fmtNum(g.b, 0) + '</small></td><td>' + fmtNum(g.head, 1) + ' m NGF</td></tr>';
@@ -2583,6 +2610,7 @@ function gwTableHtml() {
 function gwStatHtml(R) {
   if (!R || !R.gwStat) return '<p class="hint">Lancez un calcul pour modéliser la nappe.</p>';
   var s = R.gwStat, h = gwNetHtml(R);
+  if (R.gwSais) h += '<p class="hint"><b>Hautes et basses eaux</b> : battement annuel médian ' + fmtNum(R.gwSais.med, 1) + ' m (un secteur sur dix dépasse ' + fmtNum(R.gwSais.p90, 1) + ' m). Couches dans l\u2019onglet Couches, « Nappe modélisée ».</p>';
   if (s.nZh) h += '<p class="hint" style="margin-top:6px">Zones humides probables (OFB) : la nappe modélisée est à moins de 1 m sur <b>' + fmtNum(100 * s.inZh, 0) + ' %</b> de leur surface, contre ' + fmtNum(100 * s.outZh, 0) + ' % ailleurs (hauteur au-dessus du drain : ' + fmtNum(100 * s.handIn, 0) + ' % contre ' + fmtNum(100 * s.handOut, 0) + ' %).</p>';
   var P = PIEZO.res;
   if (P && P.runId === R.runId) {
@@ -2603,7 +2631,7 @@ function gwStatHtml(R) {
 }
 function gwUpdateCard() {
   var el = $('gwStat'); if (el) el.innerHTML = gwStatHtml(S.R);
-  ['gwCheck', 'gwCalib'].forEach(function (id) { var b = $(id); if (b) b.disabled = !(S.R && S.R.gwDepth); });
+  ['gwCheck', 'gwCalib', 'gwSais'].forEach(function (id) { var b = $(id); if (b) b.disabled = !(S.R && S.R.gwDepth) || (id === 'gwSais' && !!SAIS.run); });
   CRIT.ESO.forEach(function (c) { if (c.id === 'zns') c.sub = GW.zns ? 'Profondeur de nappe modélisée (Dupuit, lithologie)' : 'Hauteur au-dessus du drain le plus proche (proxy)'; });
 }
 var gwTimer = null;
@@ -2617,7 +2645,8 @@ function gwRecompute() {
   }, 350);
 }
 function refreshRasterLayers() {
-  CATALOG.forEach(function (cat) { cat.items.forEach(function (it) { if (it.raster && it.on && it.layer && S.R && S.R[it.raster]) { map.removeLayer(it.layer); it.layer = rasterLayer(it.raster); it.layer.addTo(map); if (it.op) it.layer.setOpacity(it.op); } }); });
+  CATALOG.forEach(function (cat) { cat.items.forEach(function (it) { if (it.raster && it.on && it.layer && S.R && S.R[it.raster] && !it.saison) { map.removeLayer(it.layer); it.layer = rasterLayer(it.raster); it.layer.addTo(map); if (it.op) it.layer.setOpacity(it.op); } }); });
+  if (S.R && !S.R.gwHi && saisonLayers().some(function (it) { return it.on; })) gwSaison();
   updateLegend();
 }
 function initNappe() {
@@ -2638,7 +2667,7 @@ function initNappe() {
     if (t.dataset.f === 'K') t.value = fmtSci(v);
     if (t.dataset.f === 'ne' && (v < 0.1 || v > 45)) { toast('La porosité de drainage doit être comprise entre 0,1 et 45 %'); return; }
     (GW.P[t.dataset.gw] = GW.P[t.dataset.gw] || {})[t.dataset.f] = v; store('gwP', GW.P);
-    if (t.dataset.f === 'ne') ptRefresh(); else gwRecompute();  // la porosité ne change que les temps de séjour
+    if (t.dataset.f === 'ne') { ptRefresh(); if (S.R && S.R.gwHi) { gwSaisonOff(S.R); gwUpdateCard(); if (saisonLayers().some(function (it) { return it.on; })) gwSaison(); updateLegend(); } } else gwRecompute();  // la porosité ne change que les temps de séjour et le battement
   });
   $('gwReset').addEventListener('click', function () { if (S.R) S.R.gwMloc = null; GW.P = {}; store('gwP', GW.P); tb.innerHTML = gwTableHtml(); gwRecompute(); });
   $('gwCalib').addEventListener('click', async function () {
@@ -2651,6 +2680,7 @@ function initNappe() {
     } catch (e) { toast('Calage : ' + e.message); }
     b.textContent = t0; b.disabled = false;
   });
+  $('gwSais').addEventListener('click', gwSaison);
   $('gwCheck').addEventListener('click', async function () {
     var R = S.R; if (!R || !R.gwDepth) return; var b = this; b.disabled = true; var t0 = b.textContent;
     try {
@@ -2683,11 +2713,15 @@ function rampFn(stops) { // stops: [[v,'#hex'],…] → couleur continue
     return s[s.length - 1][1];
   };
 }
+var GWD_STOPS = [[0, '#08306b'], [1, '#2171b5'], [3, '#6baed6'], [8, '#c6dbef'], [20, '#fff7e6'], [40, '#e3c68c']], GWD_LEG = [[0, '0 m'], [3, '3 m'], [20, '20 m'], [40, '≥ 40 m']];
 var RASTERS = {
   idpr: { label: 'IDPR recalculé', unit: '', stops: [[0, '#2166ac'], [500, '#92c5de'], [1000, '#f7f7f7'], [1500, '#f4a582'], [2000, '#b2182b']], leg: [[0, 'infiltration majoritaire'], [1000, 'équilibre'], [2000, 'ruissellement majoritaire']] },
   slope: { label: 'Pente', unit: '%', stops: [[0, '#ffffe5'], [3, '#fee391'], [8, '#fe9929'], [15, '#cc4c02'], [30, '#662506']], leg: [[0, '0 %'], [8, '8 %'], [30, '≥ 30 %']] },
   hand: { label: 'Hauteur au-dessus du drain (ZNS estimée)', unit: 'm', stops: [[0, '#08306b'], [2, '#2171b5'], [5, '#6baed6'], [15, '#c6dbef'], [40, '#f7fbff']], leg: [[0, '0 m (nappe affleurante)'], [5, '5 m'], [40, '≥ 40 m']] },
-  gwDepth: { label: 'Profondeur de nappe modélisée', unit: 'm', stops: [[0, '#08306b'], [1, '#2171b5'], [3, '#6baed6'], [8, '#c6dbef'], [20, '#fff7e6'], [40, '#e3c68c']], leg: [[0, '0 m'], [3, '3 m'], [20, '20 m'], [40, '≥ 40 m']] },
+  gwDepth: { label: 'Profondeur de nappe modélisée', unit: 'm', stops: GWD_STOPS, leg: GWD_LEG },
+  gwHi: { label: 'Profondeur de nappe en hautes eaux', unit: 'm', stops: GWD_STOPS, leg: GWD_LEG },
+  gwLo: { label: 'Profondeur de nappe en basses eaux', unit: 'm', stops: GWD_STOPS, leg: GWD_LEG },
+  gwBat: { label: 'Battement annuel de la nappe', unit: 'm', stops: [[0, '#f7fcf5'], [0.5, '#c7e9c0'], [1.5, '#74c476'], [3, '#238b45'], [6, '#00441b']], leg: [[0, '0 m'], [1.5, '1,5 m'], [6, '≥ 6 m']] },
   gwQs: { label: 'Nappe affleurante : part de l\u2019eau qui ressort', unit: '', stops: [[0, '#c7e9b4'], [0.3, '#41b6c4'], [0.7, '#225ea8'], [1, '#081d58']], leg: [[0, '0 %'], [0.5, '50 %'], [1, '100 %']] },
   gwK: { label: 'Perméabilité retenue', unit: 'm/s', stops: [[1e-7, '#4a1486'], [5e-6, '#807dba'], [1e-5, '#bcbddc'], [2e-5, '#ffffbf'], [5e-5, '#fdae61'], [1e-4, '#d7301f']], leg: [[5e-6, '5·10⁻⁶'], [2e-5, '2·10⁻⁵'], [1e-4, '10⁻⁴ m/s']] },
   twi: { label: "Indice topographique d'humidité", unit: '', stops: [[4, '#f7f4e9'], [7, '#c7e9c0'], [9, '#41ab5d'], [11, '#1d91c0'], [14, '#0c2c84']], leg: [[4, 'sec'], [9, 'intermédiaire'], [14, 'saturé']] }
@@ -2753,6 +2787,9 @@ var CATALOG = [
   ] },
   { cat: 'Nappe modélisée (Dupuit, 2D)', items: [
     { id: 'r_gwd', label: 'Profondeur de la nappe', raster: 'gwDepth' },
+    { id: 'r_gwh', label: 'Profondeur en hautes eaux', raster: 'gwHi', saison: true },
+    { id: 'r_gwl', label: 'Profondeur en basses eaux', raster: 'gwLo', saison: true },
+    { id: 'r_gwb', label: 'Battement annuel de la nappe', raster: 'gwBat', saison: true },
     { id: 'r_gwq', label: 'Nappe affleurante (part qui ressort)', raster: 'gwQs' },
     { id: 'r_gwk', label: 'Perméabilité retenue (après calage)', raster: 'gwK' }
   ] },
@@ -2829,7 +2866,8 @@ function toggleLayer(it, on) {
   if (!on) { if (it.layer) map.removeLayer(it.layer); updateLegend(); return; }
   if (it.raster) {
     if (!S.R) { layerStatus(it, 'après le calcul', true); return; }
-    if (it.layer) map.removeLayer(it.layer);
+    if (it.layer) { map.removeLayer(it.layer); it.layer = null; }
+    if (!S.R[it.raster]) { if (it.saison) gwSaison(); else layerStatus(it, 'indisponible', true); updateLegend(); return; }
     it.layer = rasterLayer(it.raster); it.layer.addTo(map); if (it.op) it.layer.setOpacity(it.op); layerStatus(it, ''); updateLegend(); return;
   }
   if (it.layer) { it.layer.addTo(map); updateLegend(); return; }
@@ -2923,6 +2961,7 @@ function updateLegend() {
     cat.items.forEach(function (it) {
       if (!it.on) return;
       if (it.raster && S.R) {
+        if (!S.R[it.raster]) return;
         var d = RASTERS[it.raster];
         h += '<div class="sec"><h4>' + esc(d.label) + '</h4><div style="height:10px;border-radius:3px;background:linear-gradient(90deg,' + d.stops.map(function (s) { return s[1]; }).join(',') + ')"></div><div style="display:flex;justify-content:space-between;font-size:10.5px">' + d.leg.map(function (l) { return '<span>' + esc(l[1]) + '</span>'; }).join('') + '</div></div>';
       } else if (it.wms) {
@@ -4408,7 +4447,7 @@ if (window.L) boot(); else window.addEventListener('load', boot);
 (function(){
  var bt=document.createElement('button'),out=document.createElement('div'),inp=document.createElement('textarea');bt.textContent='LANCER ESSAIS';inp.setAttribute('aria-label','essais');
  bt.style.cssText='position:fixed;left:700px;top:20px;z-index:9999';inp.style.cssText='position:fixed;left:700px;top:50px;z-index:9999;width:300px;height:50px';out.style.cssText='position:fixed;left:10px;top:120px;z-index:9999;background:#fff;font-size:10px;width:1380px;max-height:760px;overflow:auto';document.body.append(bt,inp,out);
- inp.value='[{"n":"base","det":1},{"n":"schiste1","ne":{"schiste":1}},{"n":"schiste.5 gres1","ne":{"schiste":0.5,"gres":1}},{"n":"schiste1 gres1 gran6 calc2","ne":{"schiste":1,"gres":1,"granite":6,"calc":2},"det":1}]';
+ inp.value='[{"n":"final sans calage","nc":1},{"n":"final"}]';
  var say=function(t){var p=document.createElement('p');p.style.margin='2px';p.textContent=t;out.append(p);};
  var f=function(x,d){return x===x&&x!=null?(+x).toFixed(d==null?1:d):'-'};
  var med=function(a){a=a.slice().sort(function(x,y){return x-y});return a.length?a[a.length>>1]:NaN};
@@ -4430,7 +4469,7 @@ if (window.L) boot(); else window.addEventListener('load', boot);
   var pts=O.map(function(s){return{i:G.idx(s.lon,s.lat)}}).concat(Q.map(function(s){return{i:G.idx(s.lon,s.lat),area:s.bv}}));
   say('essai | ≤30 med rho biais | tous med rho biais | ZH | réseau têtes | HE: med rho biais | BE: med rho biais | battement obs mod rho écart | ONDE rho | débit étiage(aoû-oct) obs mod rho | hiver obs mod | an obs mod | s');
   var LI=JSON.parse(inp.value),rec0=simRaster(R);
-  for(var q of LI){try{GW.P={};R.gwMloc=null;GW.cal=true;R.gwRec=q.u?new Float32Array(G.N).fill(260):rec0;
+  for(var q of LI){try{GW.P={};R.gwMloc=null;GW.cal=!q.nc;R.gwRec=q.u?new Float32Array(G.N).fill(260):rec0;
    if(q.rc)await gwCalib(R);
    var t0=Date.now();await runNappe(R);var t1=Date.now();
    var ne=gwNe().map(function(v,k){return k<=LITHO_IX.volc?v*(q.ns||1):v*(q.nx||1)});if(q.ne)Object.keys(q.ne).forEach(function(k){ne[LITHO_IX[k]]=q.ne[k]/100});
