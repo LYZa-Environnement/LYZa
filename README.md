@@ -678,12 +678,15 @@ principal si le navigateur refuse le worker).
 - **Hautes et basses eaux** (`gwSaison`, commande `saison` du worker) :
   régime transitoire implicite au pas mensuel, recharge mensuelle moyenne
   répétée sur deux années hydrologiques, niveaux extrêmes de la seconde. À la
-  demande (~55 s pour la Manche à 75 m), couches hautes eaux, basses eaux et
+  demande (~40 s pour la Manche à 75 m), couches hautes eaux, basses eaux et
   battement. Contrôle (sans réglage) : débits août-octobre de 29 stations
   14,4 mm/mois simulés contre 13,3 (ρ 0,48) ; battement de 47 piézomètres
-  0,5 m contre 0,75 (ρ 0,42), surestimé dans les schistes ; assecs ONDE
-  ρ 0,43. Le calcul sur grille regroupée (`lev` > 0) est plus rapide mais
-  remonte trop les hautes eaux : non utilisé.
+  0,5 m contre 0,75 (ρ 0,41), surestimé dans les schistes ; assecs ONDE
+  ρ 0,42. Grilles emboîtées : la variation du mois calculée sur la grille
+  grossière sert de départ à la plus fine. Sous 30 m, simulation sur une
+  grille de 40 à 50 m, seul l'écart à la nappe moyenne est reporté. Ne pas
+  monter la surrelaxation au-delà de 1,5 (instable aux mailles de 10 m).
+  Test : `t_saison.js` (à 0,1-0,3 m d'une solution explicite).
 - **Trajet souterrain** (`particles.js`, commande `track` du worker) : 2 000
   particules en marche aléatoire dans la nappe modélisée, vers l'aval
   (résurgences, cours d'eau, temps de séjour) ou l'amont (zone
