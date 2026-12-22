@@ -1,0 +1,22 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><title>Sonde des données publiques</title><pre id="o" style="font:12px monospace;white-space:pre-wrap"></pre><script>
+/* Page d'essai : quelles données publiques un navigateur peut-il lire ? Aucune incidence sur l'outil. */
+var o=document.getElementById('o'),say=function(t){o.textContent+=t+'\n';};
+var G='https://ogc.geo-ide.developpement-durable.gouv.fr/wxs?map=/opt/data/stack/mapfiles/1.4/',Z=G+'org_4930752/142e389b-1a7c-4441-a64c-9512cec804a9.internet.map&',P=G+'org_4930752/1b1f24f6-a4af-4f71-b1a7-eccc4f5c92e6.internet.map&',C=G+'org_38042/b2c5c355-c268-424e-b966-42e7fbc00d95.internet.map&',I='https://data.geopf.fr/wfs/ows?';
+function short(t){return t.replace(/<gml:(posList|coordinates)[^>]*>[^<]*<\/gml:\1>/g,'<geom/>').replace(/\s+/g,' ').slice(0,2600);}
+async function go(n,u,all){var t=Date.now();try{var r=await fetch(u),x=await r.text();say('## '+n+' | HTTP '+r.status+' | '+(x.length/1e3).toFixed(0)+' ko | '+(Date.now()-t)+' ms\n'+(all?all(x):short(x))+'\n');return x;}catch(e){say('## '+n+' | ECHEC '+e.message+' | '+(Date.now()-t)+' ms\n');}}
+(async function(){
+ var f='SERVICE=WFS&VERSION=2.0.0&REQUEST=';
+ await go('ZNS50 nombre',Z+f+'GetFeature&TYPENAMES=ms:drealnorm_zns_s_050&RESULTTYPE=hits');
+ var bb='&SRSNAME=EPSG:4326&BBOX=48.97,-1.60,49.05,-1.48,EPSG:4326';
+ await go('ZNS50 extrait 9x9 km',Z+f+'GetFeature&TYPENAMES=ms:drealnorm_zns_s_050'+bb,function(x){var m={};(x.match(/<ms:(?!drealnorm|msGeom|geom)[A-Za-z_0-9]+>[^<]*</g)||[]).forEach(function(s){m[s]=(m[s]||0)+1;});return short(x).slice(0,1500)+'\nVALEURS '+Object.entries(m).sort(function(a,b){return b[1]-a[1];}).slice(0,40).map(function(e){return e.join(' x');}).join(' ; ');});
+ var cp=await go('RRP capacités',P+f+'GetCapabilities',function(x){return (x.match(/<Name>[^<]+/g)||[]).join(' ');}),n=cp&&(cp.match(/<Name>([^<]+)/)||[])[1];
+ if(n)await go('RRP extrait',P+f+'GetFeature&COUNT=2&TYPENAMES='+n);
+ cp=await go('Cours d\'eau DDTM capacités',C+f+'GetCapabilities',function(x){return (x.match(/<Name>[^<]+/g)||[]).join(' ');});n=cp&&(cp.match(/<Name>([^<]+)/)||[])[1];
+ if(n)await go('Cours d\'eau extrait',C+f+'GetFeature&COUNT=300&TYPENAMES='+n,function(x){var m={};(x.match(/<ms:(?!msGeom|geom)[A-Za-z_0-9]+>[^<]{1,60}</g)||[]).forEach(function(s){m[s]=(m[s]||0)+1;});return Object.entries(m).sort(function(a,b){return b[1]-a[1];}).slice(0,40).map(function(e){return e.join(' x');}).join(' ; ');});
+ var hb='&BBOX=48.43,-1.98,49.76,-0.70,urn:ogc:def:crs:EPSG::4326';
+ await go('BD Haie nombre',I+f+'GetFeature&TYPENAMES=BDTOPO_V3:haie&RESULTTYPE=hits'+hb);
+ await go('BD Haie extrait',I+f+'GetFeature&TYPENAMES=BDTOPO_V3:haie&COUNT=2&OUTPUTFORMAT=application/json&BBOX=48.97,-1.60,49.05,-1.48,urn:ogc:def:crs:EPSG::4326',function(x){return x.slice(0,1800);});
+ await go('BD TOPO troncon_hydrographique nature',I+f+'GetFeature&TYPENAMES=BDTOPO_V3:troncon_hydrographique&COUNT=3000&PROPERTYNAME=nature,persistance,fosse&OUTPUTFORMAT=application/json&BBOX=48.97,-1.60,49.05,-1.48,urn:ogc:def:crs:EPSG::4326',function(x){var m={};try{JSON.parse(x).features.forEach(function(f){var k=JSON.stringify(f.properties);m[k]=(m[k]||0)+1;});return Object.entries(m).map(function(e){return e.join(' x');}).join('\n').slice(0,1500);}catch(e){return x.slice(0,600);}});
+ say('SONDE FINIE');
+})();
+</script></html>
