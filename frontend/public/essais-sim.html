@@ -1,0 +1,23 @@
+<!DOCTYPE html><meta charset="utf-8"><title>SIM</title><body style="margin:0;font:11px sans-serif"><button id="b">LANCER</button><div id="o" style="position:absolute;left:640px;top:0;width:700px"></div><script>
+const o=document.getElementById('o'),say=t=>{const p=document.createElement('p');p.textContent=t;o.append(p)};
+const X0=2800,X1=4000,Y0=23800,Y1=25600; // hm, Lambert II étendu
+async function year(y){const r=await fetch('https://meteofrance.s3.sbg.io.cloud.ovh.net/data/REF_CC/SIM_MENS/MENS_SIM2_'+y+'.csv.gz');if(!r.ok)throw new Error(y+' '+r.status);
+ const rd=r.body.pipeThrough(new DecompressionStream('gzip')).pipeThrough(new TextDecoderStream()).getReader();let buf='',H=null,out=[];
+ for(;;){const {done,value}=await rd.read();if(done)break;buf+=value;const L=buf.split('\n');buf=L.pop();for(const l of L){const c=l.split(';');if(!H){H=c.map(s=>s.trim().replace(/"/g,''));continue;}const x=+c[0],y2=+c[1];if(x>=X0&&x<=X1&&y2>=Y0&&y2<=Y1)out.push(c);}}
+ return {H,out};}
+b.onclick=async()=>{try{
+ const A={},V=['DRAINC','RUNC','PRETOTM','ETP'];let n=0;
+ const t0=Date.now();const todo=[];for(let y=1991;y<=2020;y++)todo.push(y);
+ const work=async()=>{while(todo.length){const y=todo.shift();const {H,out}=await year(y);const ix=V.map(v=>H.indexOf(v)),id=H.indexOf('DATE');if(!n)say(H.join(' ')+' | lignes '+out.length);n++;for(const c of out){const k=c[0]+'_'+c[1],m=+String(c[id]).slice(4,6)-1;const a=A[k]||(A[k]={x:+c[0],y:+c[1],s:new Float64Array(48),n:0});a.n++;for(let q=0;q<4;q++)a.s[q*12+m]+=+c[ix[q]];}document.title=n+' ans';}};
+ await Promise.all([work(),work(),work()]);
+ const C=Object.values(A).sort((a,b)=>a.y-b.y||a.x-b.x);say(n+' ans, '+C.length+' mailles, '+(Date.now()-t0)+' ms');
+ const sum=(a,q)=>{let s=0;for(let m=0;m<12;m++)s+=a.s[q*12+m]/n;return s};
+ const mean=q=>C.reduce((s,a)=>s+sum(a,q),0)/C.length;say('moyennes mm/an : '+V.map((v,q)=>v+' '+mean(q).toFixed(0)).join(' · '));
+ // image : une ligne par maille, 52 colonnes de 4 px, valeur entière (x10) sur deux octets
+ const cv=document.createElement('canvas');const h=C.length;cv.width=50*4;cv.height=h*3;cv.style.cssText='position:absolute;left:0;top:30px';const g=cv.getContext('2d');let ck=0;
+ C.forEach((a,i)=>{for(let j=0;j<50;j++){const v=j===0?a.x:j===1?a.y:Math.round(a.s[j-2]/n*100);ck=(ck*31+v)%1000003;g.fillStyle='rgb('+((v>>16)&255)+','+((v>>8)&255)+','+(v&255)+')';g.fillRect(j*4,i*3,4,3);}});
+ document.body.append(cv);say('mailles '+h+' controle '+ck);
+ }catch(e){say('ERREUR '+e.message);}
+ try{const r=await (await fetch('https://hubeau.eaufrance.fr/api/v1/ecoulement/observations?code_departement=50&size=20000')).json();say('ONDE '+r.count);const S={};r.data.forEach(d=>{const s=S[d.code_station]||(S[d.code_station]={n:0,a:0,v:0,lon:d.longitude,lat:d.latitude,l:d.libelle_cours_eau});s.n++;const k=String(d.code_ecoulement||'')+' '+(d.libelle_ecoulement||'');S.__=S.__||{};S.__[k]=(S.__[k]||0)+1;});say(JSON.stringify(S.__));say('stations '+(Object.keys(S).length-1));say(JSON.stringify(r.data[0]));}catch(e){say('ERREUR ONDE '+e.message);}
+ say('FINI');};
+</script>
