@@ -668,8 +668,13 @@ principal si le navigateur refuse le worker).
   grille 160 × 242 de 0,008° × 0,0055° depuis -1,98 / 49,76, un caractère
   base64url par maille = ln M de ln 0,2 à 0). À refaire si les K par défaut
   changent. Contrôle Hub'Eau en cote NGF (non utilisé par le calage) :
-  29 ouvrages ≤ 30 m, écart médian 0,7 m, ρ 0,87 (hauteur au-dessus du
-  drain : 3,6 m, ρ 0,75) ; réseau retrouvé 88 %, têtes 85 %. Sert par défaut
+  40 ouvrages ≤ 30 m, écart médian 1,1 m, ρ 0,80 (hauteur au-dessus du
+  drain : 3,4 m, ρ 0,64) ; 68 ouvrages, 1,5 m, ρ 0,62 ; réseau retrouvé 91 %,
+  têtes 87 %. Les 0,7 m annoncés avant le 22/12/2026 portaient sur 29
+  ouvrages : appels Hub'Eau en échec ignorés. `piezoCheck` relance
+  (`getRetry`) et affiche désormais les ouvrages sans réponse. Dans le socle,
+  K décroît en exp(-profondeur / 8 m) à K × b constant (`gwDec`, réglable).
+  Sert par défaut
   à la zone non saturée ESO et aux zones saturées ESU.
   Recharge : drainage d'Isba (Météo-France, SIM mensuelle, colonne DRAINC,
   moyenne 1991-2020), intégré à la page (`data-sim` : grille 17 × 25 de
@@ -678,11 +683,11 @@ principal si le navigateur refuse le worker).
 - **Hautes et basses eaux** (`gwSaison`, commande `saison` du worker) :
   régime transitoire implicite au pas mensuel, recharge mensuelle moyenne
   répétée sur deux années hydrologiques, niveaux extrêmes de la seconde. À la
-  demande (~40 s pour la Manche à 75 m), couches hautes eaux, basses eaux et
+  demande (~50 s pour la Manche à 75 m), couches hautes eaux, basses eaux et
   battement. Contrôle (sans réglage) : débits août-octobre de 29 stations
-  14,4 mm/mois simulés contre 13,3 (ρ 0,48) ; battement de 47 piézomètres
-  0,5 m contre 0,75 (ρ 0,41), surestimé dans les schistes ; assecs ONDE
-  ρ 0,42. Grilles emboîtées : la variation du mois calculée sur la grille
+  13,2 mm/mois simulés contre 13,3 (ρ 0,57) ; battement de 58 piézomètres
+  0,5 m contre 0,8 (ρ 0,34) ; assecs ONDE ρ 0,53. Testé sans gain : porosité
+  en deux couches (altérites / roche fissurée). Grilles emboîtées : la variation du mois calculée sur la grille
   grossière sert de départ à la plus fine. Sous 30 m, simulation sur une
   grille de 40 à 50 m, seul l'écart à la nappe moyenne est reporté. Ne pas
   monter la surrelaxation au-delà de 1,5 (instable aux mailles de 10 m).
