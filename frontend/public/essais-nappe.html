@@ -854,7 +854,7 @@ function mfdReset(U) {
 // relief, eau qui ressort partout où la nappe atteint le sol (même schéma que les modèles MODFLOW + DRAIN de
 // Rennes : Gauvain 2022, Abhervé et al. 2023). Volumes finis à 4 voisins, épaisseur saturée prise à l'amont,
 // moyenne harmonique de K ; relaxation non linéaire projetée, des mailles grossières vers les fines.
-var OMEGA = 1.5;
+var OMEGA = 1.5, msgEPS = 1e-7;
 // Profil vertical de K : K(d) = K₀·exp(−a·d) sous le sol (a = 0 : uniforme), normalisé pour que la transmissivité
 // de l'aquifère plein reste K·b. thickGW : épaisseur équivalente (transmissivité / K) quand la nappe est à la cote W.
 function profGW(g) {
@@ -871,7 +871,7 @@ function relaxGW(g, W, maxIt, tol, om) {
   var act = new Uint8Array(w * h).fill(1), EPS, st = 0; for (x = 0; x < w * h; x++) if (!fix[x]) st += K[x] * B[x];
   EPS = Math.max(1e-7, Math.min(1e-4, 2e-3 * tot / (st || 1)));   // seules les mailles dont le voisinage bouge encore sont recalculées
   var A = g.A, C = g.C, H = new Float64Array(w * h); for (x = 0; x < w * h; x++) if (fix[x] !== 9) H[x] = thickGW(g, x, W[x]);
-  var SC = g.SC || null, WP = g.WP;   // emmagasinement (régime transitoire) : SC = ne·surface/pas de temps, WP = charge au pas précédent
+  var SC = g.SC || null, WP = g.WP; if (SC) EPS = Math.min(EPS, msgEPS);   // emmagasinement (régime transitoire) : SC = ne·surface/pas de temps, WP = charge au pas précédent
   for (it = 0; it < maxIt; it++) {
     mx = 0; var fw = !(it & 1);   // mx : part de la recharge dont le bilan n'est pas encore équilibré
     for (var yy = 0; yy < h; yy++) {
@@ -988,43 +988,65 @@ function nappe(msg) {
 }
 // --- Année type : hautes et basses eaux ----------------------------------------------------------------------
 // Régime transitoire implicite au pas mensuel, recharge mensuelle moyenne répétée jusqu'à l'équilibre annuel.
-// msg : ne (fraction par lithologie), frac (part de la recharge annuelle par mois), years (années de calcul),
-// pts [{ i, area (km², facultatif) }] : débits souterrains mensuels demandés en des points du réseau.
+// L’écart saisonnier est ajouté à la nappe moyenne. msg.lev > 0 : calcul sur une grille regroupée (plus rapide, mais les
+// suintements y sont sous-estimés : hautes eaux trop hautes de 1 à 2 m sur les essais). msg : ne (fraction par lithologie), frac (part de la recharge annuelle par
+// mois), years, pts [{ i, area (km², facultatif) }] : débits souterrains mensuels en des points du réseau.
 function saison(msg) {
   if (!HY || HY.id !== msg.runId || !HY.gw) throw new Error('stale');
   var g0 = HY.gw, N = HY.N, w = HY.w, h = HY.h, res = HY.res, rec = HY.rec, order = HY.order, no = HY.no, c, x, y, d, m, k, dt = 31557600 / 12;
-  var g = { w: w, h: h, z: g0.z, K: g0.K, B: g0.B, fix: g0.fix, wf: g0.wf, A: g0.A, C: g0.C, E0: g0.E0, RA: new Float32Array(N), SC: new Float32Array(N), WP: null };
-  for (y = 0; y < h; y++) for (x = 0; x < w; x++) { c = y * w + x; if (!g.fix[c]) g.SC[c] = (msg.ne[g0.cls ? g0.cls[c] : 0] || 0.02) * res[y] * res[y] / dt; }
-  var W = Float64Array.from(g0.W), hi = new Float32Array(N).fill(-1e9), lo = new Float32Array(N).fill(1e9), nS = new Uint8Array(N), mh = new Uint8Array(N), S = new Float32Array(N), F = new Float64Array(N), Y = msg.years || 3, its = 0, mxs = 0, drift = 0;
+  var E = res[h >> 1], lev = msg.lev || 0, nm = msg.ne;
+  var SC = new Float32Array(N), Wf = Float64Array.from(g0.W);
+  for (y = 0; y < h; y++) for (x = 0; x < w; x++) { c = y * w + x; if (!g0.fix[c]) SC[c] = (nm[g0.cls ? g0.cls[c] : 0] || 0.02) * res[y] * res[y] / dt; }
+  var g = { w: w, h: h, z: g0.z, K: g0.K, B: g0.B, RA: g0.RA, fix: g0.fix, wf: g0.wf, A: g0.A, C: g0.C, E0: g0.E0 }, W = Wf, l;
+  for (l = 0; l < lev; l++) { // regroupement par 2 : emmagasinement sommé, charge moyenne
+    var q = coarsenGW(g), S2 = new Float32Array(q.w * q.h), W2 = new Float64Array(q.w * q.h), n2 = new Uint8Array(q.w * q.h);
+    for (y = 0; y < g.h; y++) for (x = 0; x < g.w; x++) { c = y * g.w + x; if (g.fix[c] === 9) continue; k = (y >> 1) * q.w + (x >> 1); S2[k] += SC[c]; W2[k] += W[c]; n2[k]++; }
+    for (k = 0; k < S2.length; k++) { if (n2[k]) W2[k] /= n2[k]; if (q.fix[k] === 1) W2[k] = q.wf[k]; else if (q.fix[k] !== 9) W2[k] = Math.min(q.z[k], Math.max(q.z[k] - q.B[k] + 1e-3, W2[k])); }
+    g = q; SC = S2; W = W2;
+  }
+  var n = g.w * g.h, F = new Float64Array(n), RA0 = g.RA, hi = new Float32Array(n).fill(-1e9), lo = new Float32Array(n).fill(1e9), Y = msg.years || 2, its = 0, mxs = 0, tot = 0;
+  if (lev) relaxGW(g, W, 3000, 1e-4, 1.75); var Wm = Float64Array.from(W);
+  for (c = 0; c < n; c++) if (!g.fix[c]) tot += RA0[c];
   // points : maille du réseau proche dont la surface amont est la plus proche de celle annoncée
-  var pts = (msg.pts || []).map(function (p) { return { i: p.i, area: p.area }; }), P = [];
+  var pts = msg.pts || [], P = [], S = new Float32Array(N);
   if (pts.length) {
     var ar = new Float32Array(N); for (k = 0; k < no; k++) { c = order[k]; y = (c / w) | 0; ar[c] = res[y] * res[y] / 1e6; }
     for (k = no - 1; k >= 0; k--) { c = order[k]; if (rec[c] >= 0) ar[rec[c]] += ar[c]; }
     pts.forEach(function (p) {
       var px = p.i % w, py = (p.i / w) | 0, best = -1, bs = 1e9, r = msg.snap || 6;
-      for (var j = -r; j <= r; j++) for (var i = -r; i <= r; i++) { var a = px + i, b = py + j; if (a < 0 || b < 0 || a >= w || b >= h) continue; var n = b * w + a; if (!HY.river[n] || g.fix[n]) continue; var s = p.area ? Math.abs(Math.log(ar[n] / p.area)) + 0.03 * Math.hypot(i, j) : Math.hypot(i, j); if (s < bs) { bs = s; best = n; } }
+      for (var j = -r; j <= r; j++) for (var i = -r; i <= r; i++) { var a = px + i, b = py + j; if (a < 0 || b < 0 || a >= w || b >= h) continue; var e = b * w + a; if (!HY.river[e] || g0.fix[e]) continue; var s = p.area ? Math.abs(Math.log(ar[e] / p.area)) + 0.03 * Math.hypot(i, j) : Math.hypot(i, j); if (s < bs) { bs = s; best = e; } }
       P.push({ i: best, area: best >= 0 ? ar[best] : NaN, q: new Float32Array(12) });
     });
   }
-  var end0 = null;
+  g.SC = SC; g.RA = new Float32Array(n);
   for (var yr = 0; yr < Y; yr++) for (m = 0; m < 12; m++) {
-    var mm = (m + 9) % 12, last = yr === Y - 1;   // année hydrologique : départ en octobre
-    for (c = 0; c < N; c++) g.RA[c] = g0.RA[c] * 12 * msg.frac[mm];
-    g.WP = Float64Array.from(W); var info = relaxGW(g, W, msg.sw || 25, msg.tol || 0.01, 1.3); its += info.it; mxs = Math.max(mxs, info.mx);
+    var mm = (m + 9) % 12, last = yr === Y - 1, fr = 12 * msg.frac[mm];   // année hydrologique : départ en octobre
+    for (c = 0; c < n; c++) g.RA[c] = RA0[c] * fr;
+    g.WP = Float64Array.from(W); var info = relaxGW(g, W, msg.sw || 60, (msg.tol || 0.01) / Math.max(fr, 0.05), msg.om || 1.75); its += info.it; mxs = Math.max(mxs, info.mx * fr);
     if (msg.progress) msg.progress((yr * 12 + m + 1) + ' / ' + Y * 12);
     if (!last) continue;
+    for (c = 0; c < n; c++) { if (g.fix[c]) continue; if (W[c] > hi[c]) hi[c] = W[c]; if (W[c] < lo[c]) lo[c] = W[c]; }
+    if (!P.length) continue;
     g.W = W; F.fill(0);
-    for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
-      c = y * w + x; if (g.fix[c]) continue; F[c] += g.RA[c] + g.SC[c] * (g.WP[c] - W[c]);
-      for (d = 0; d < 4; d++) { var a = x + NB4X[d], b = y + NB4Y[d]; if (a < 0 || b < 0 || a >= w || b >= h) continue; var n = b * w + a, f = fluxGW(g, c, n); if (f > 0) { F[c] -= f; if (!g.fix[n]) F[n] += f; } }
+    for (y = 0; y < g.h; y++) for (x = 0; x < g.w; x++) {
+      c = y * g.w + x; if (g.fix[c]) continue; F[c] += g.RA[c] + SC[c] * (g.WP[c] - W[c]);
+      for (d = 0; d < 4; d++) { var a = x + NB4X[d], b = y + NB4Y[d]; if (a < 0 || b < 0 || a >= g.w || b >= g.h) continue; var e = b * g.w + a, f = fluxGW(g, c, e); if (f > 0) { F[c] -= f; if (!g.fix[e]) F[e] += f; } }
     }
-    for (c = 0; c < N; c++) { if (g.fix[c]) { S[c] = 0; continue; } var sat = W[c] >= g.z[c] - 1e-3 && F[c] > 0; S[c] = sat ? F[c] : 0; if (sat) nS[c]++; if (W[c] > hi[c]) { hi[c] = W[c]; mh[c] = mm + 1; } if (W[c] < lo[c]) lo[c] = W[c]; }
-    if (P.length) { for (k = no - 1; k >= 0; k--) { c = order[k]; if (rec[c] >= 0) S[rec[c]] += S[c]; } P.forEach(function (p) { if (p.i >= 0) p.q[mm] = S[p.i]; }); }
+    var md = 1 << lev, sh = 1 / (md * md);
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) { c = (y >> lev) * g.w + (x >> lev); S[y * w + x] = !g.fix[c] && W[c] >= g.z[c] - 1e-3 && F[c] > 0 ? F[c] * sh : 0; }
+    for (k = no - 1; k >= 0; k--) { c = order[k]; if (rec[c] >= 0) S[rec[c]] += S[c]; }
+    P.forEach(function (p) { if (p.i >= 0) p.q[mm] = S[p.i]; });
   }
-  var dh = new Float32Array(N).fill(NaN), dl = new Float32Array(N).fill(NaN);
-  for (c = 0; c < N; c++) { if (g.fix[c] === 9) continue; if (g.fix[c]) { dh[c] = dl[c] = Math.max(0, g.z[c] - W[c]); nS[c] = 12; continue; } dh[c] = Math.max(0, g.z[c] - hi[c]); dl[c] = Math.max(0, g.z[c] - lo[c]); }
-  return { hi: dh, lo: dl, nS: nS, mh: mh, pts: P, its: its, mx: mxs };
+  // retour à la grille fine : écart interpolé (bilinéaire), nappe bornée par le sol et la base de l'aquifère
+  var dh = new Float32Array(N).fill(NaN), dl = new Float32Array(N).fill(NaN), step = 1 << lev;
+  for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+    c = y * w + x; if (g0.fix[c] === 9) continue; var z = g0.z[c]; if (g0.fix[c]) { dh[c] = dl[c] = Math.max(0, z - Wf[c]); continue; }
+    var gx = (x + 0.5) / step - 0.5, gy = (y + 0.5) / step - 0.5, x0 = Math.floor(gx), y0 = Math.floor(gy), sh1 = 0, sl = 0, sw = 0;
+    for (var jj = 0; jj < 2; jj++) for (var ii = 0; ii < 2; ii++) { var aa = x0 + ii, bb = y0 + jj; if (aa < 0 || bb < 0 || aa >= g.w || bb >= g.h) continue; k = bb * g.w + aa; if (g.fix[k]) continue; var t = (1 - Math.abs(gx - aa)) * (1 - Math.abs(gy - bb)); sh1 += t * (hi[k] - Wm[k]); sl += t * (lo[k] - Wm[k]); sw += t; }
+    if (!(sw > 1e-6)) { sh1 = sl = 0; sw = 1; }
+    dh[c] = Math.max(0, Math.min(g0.B[c], z - Wf[c] - sh1 / sw)); dl[c] = Math.max(0, Math.min(g0.B[c], z - Wf[c] - sl / sw));
+  }
+  return { hi: dh, lo: dl, pts: P, its: its, mx: mxs, lev: lev };
 }
 // --- Accord avec le réseau hydrographique --------------------------------------------------------------------
 // Réseau simulé : mailles qui débordent et tout ce qui se trouve en aval. Distances comptées le long de la pente
@@ -4412,7 +4434,7 @@ if (window.L) boot(); else window.addEventListener('load', boot);
    if(q.rc)await gwCalib(R);
    var t0=Date.now();await runNappe(R);var t1=Date.now();
    var ne=gwNe().map(function(v,k){return k<=LITHO_IX.volc?v*(q.ns||1):v*(q.nx||1)});if(q.ne)Object.keys(q.ne).forEach(function(k){ne[LITHO_IX[k]]=q.ne[k]/100});
-   var o=await Work.run({cmd:'saison',runId:R.runId,ne:ne,frac:SIM.mois,years:q.y||3,sw:25,tol:.01,pts:pts});var t2=Date.now();
+   var o=await Work.run({cmd:'saison',runId:R.runId,ne:ne,frac:SIM.mois,years:q.y||2,pts:pts});var t2=Date.now();
    L.forEach(function(v){v.mod=(v.alt===v.alt?v.alt:v.z)-R.gwHead[v.i];v.mh=(v.alt===v.alt?v.alt-v.z:0)+o.hi[v.i];v.ml=(v.alt===v.alt?v.alt-v.z:0)+o.lo[v.i];});var s=piezoStats(L),n=R.gwNet;
    var C=L.filter(function(v){return v.he!=null&&v.obs>=0}),e=function(p,r){var d=C.map(function(v){return v[p]-v[r]});return f(med(d.map(Math.abs)),2)+' '+f(spearman(C.map(function(v){return v[p]}),C.map(function(v){return v[r]})),2)+' '+f(d.reduce(function(x,y){return x+y},0)/d.length)};
    var bo=C.map(function(v){return v.be-v.he}),bm=C.map(function(v){return v.ml-v.mh});
