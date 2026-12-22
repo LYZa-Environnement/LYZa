@@ -1007,14 +1007,14 @@ function saison(msg) {
   var n = g.w * g.h, F = new Float64Array(n), RA0 = g.RA, hi = new Float32Array(n).fill(-1e9), lo = new Float32Array(n).fill(1e9), Y = msg.years || 2, its = 0, mxs = 0, tot = 0;
   if (lev) relaxGW(g, W, 3000, 1e-4, 1.75); var Wm = Float64Array.from(W);
   for (c = 0; c < n; c++) if (!g.fix[c]) tot += RA0[c];
-  // points : maille du réseau proche dont la surface amont est la plus proche de celle annoncée
+  // points : maille du réseau proche dont la surface amont est la plus proche de celle annoncée (à défaut, la plus grande à proximité)
   var pts = msg.pts || [], P = [], S = new Float32Array(N);
   if (pts.length) {
     var ar = new Float32Array(N); for (k = 0; k < no; k++) { c = order[k]; y = (c / w) | 0; ar[c] = res[y] * res[y] / 1e6; }
     for (k = no - 1; k >= 0; k--) { c = order[k]; if (rec[c] >= 0) ar[rec[c]] += ar[c]; }
     pts.forEach(function (p) {
       var px = p.i % w, py = (p.i / w) | 0, best = -1, bs = 1e9, r = msg.snap || 6;
-      for (var j = -r; j <= r; j++) for (var i = -r; i <= r; i++) { var a = px + i, b = py + j; if (a < 0 || b < 0 || a >= w || b >= h) continue; var e = b * w + a; if (!HY.river[e] || g0.fix[e]) continue; var s = p.area ? Math.abs(Math.log(ar[e] / p.area)) + 0.03 * Math.hypot(i, j) : Math.hypot(i, j); if (s < bs) { bs = s; best = e; } }
+      for (var j = -r; j <= r; j++) for (var i = -r; i <= r; i++) { var a = px + i, b = py + j; if (a < 0 || b < 0 || a >= w || b >= h) continue; var e = b * w + a; if (!HY.river[e] || g0.fix[e]) continue; var s = (p.area ? Math.abs(Math.log(ar[e] / p.area)) : -0.7 * Math.log(ar[e])) + (p.area ? 0.03 : 1) * Math.hypot(i, j); if (s < bs) { bs = s; best = e; } }
       P.push({ i: best, area: best >= 0 ? ar[best] : NaN, q: new Float32Array(12) });
     });
   }
@@ -4408,7 +4408,7 @@ if (window.L) boot(); else window.addEventListener('load', boot);
 (function(){
  var bt=document.createElement('button'),out=document.createElement('div'),inp=document.createElement('textarea');bt.textContent='LANCER ESSAIS';inp.setAttribute('aria-label','essais');
  bt.style.cssText='position:fixed;left:700px;top:20px;z-index:9999';inp.style.cssText='position:fixed;left:700px;top:50px;z-index:9999;width:300px;height:50px';out.style.cssText='position:fixed;left:10px;top:120px;z-index:9999;background:#fff;font-size:10px;width:1380px;max-height:760px;overflow:auto';document.body.append(bt,inp,out);
- inp.value='[{"n":"p uniforme","u":1},{"n":"SIM","det":1},{"n":"SIM recale","rc":1},{"n":"ne socle x0.5","ns":0.5},{"n":"ne socle x2","ns":2},{"n":"ne socle x4","ns":4}]';
+ inp.value='[{"n":"base","det":1},{"n":"schiste1","ne":{"schiste":1}},{"n":"schiste.5 gres1","ne":{"schiste":0.5,"gres":1}},{"n":"schiste1 gres1 gran6 calc2","ne":{"schiste":1,"gres":1,"granite":6,"calc":2},"det":1}]';
  var say=function(t){var p=document.createElement('p');p.style.margin='2px';p.textContent=t;out.append(p);};
  var f=function(x,d){return x===x&&x!=null?(+x).toFixed(d==null?1:d):'-'};
  var med=function(a){a=a.slice().sort(function(x,y){return x-y});return a.length?a[a.length>>1]:NaN};
