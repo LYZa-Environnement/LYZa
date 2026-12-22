@@ -4543,12 +4543,12 @@ if (window.L) boot(); else window.addEventListener('load', boot);
     say(''); say('### ' + title + ' — n = ' + n + ' ; médiane ' + f(med(y)) + ' ; corrélation avec ' + cov.map(function (c, k) { return c + ' ' + f(spearman(C[k], y)); }).join(', '));
     if (n < 15) { say('trop peu de points'); return; }
     var cr = C.map(rankOf), ry = resid(cr, rankOf(y)), X = {}, base = loo(C, ly), res = [];
-    names.forEach(function (k) { var x = rows.map(function (r) { return r.v[k]; }); if (x.some(function (v) { return v !== v; })) { var m = med(x); x = x.map(function (v) { return v === v ? v : m; }); } X[k] = { x: x, r: resid(cr, rankOf(x)) }; });
+    names.forEach(function (k) { var x = rows.map(function (r) { return r.v[k]; }); if (x.some(function (v) { return v !== v; })) { var m = med(x); x = x.map(function (v) { return v === v ? v : m; }); } X[k] = { x: x, r: resid(cr, rankOf(x)) }; }); var CG = C.concat(['lat', 'lon'].map(function (c) { return rows.map(function (r) { return r.v[c]; }); }));
     var mx = []; for (var b = 0; b < 1000; b++) { var p = ry.slice(); for (var i = n - 1; i > 0; i--) { var j = Math.floor(RND() * (i + 1)), t = p[i]; p[i] = p[j]; p[j] = t; } var m1 = 0; names.forEach(function (k) { m1 = Math.max(m1, Math.abs(pear(X[k].r, p))); }); mx.push(m1); } mx.sort(function (a, b) { return a - b; });
     say('seuil |ρ| à 5 % compte tenu des ' + names.length + ' variantes testées : ' + f(mx[950]) + ' ; R² croisé avec les covariables seules : ' + f(base));
     names.forEach(function (k) {
       var x = X[k].x, r0 = spearman(x, y), rp = pear(X[k].r, ry), B = []; for (var b = 0; b < 600; b++) { var s = []; for (var i = 0; i < n; i++) s.push(Math.floor(RND() * n)); var q = part(C.map(function (c) { return s.map(function (i) { return c[i]; }); }), s.map(function (i) { return x[i]; }), s.map(function (i) { return y[i]; })); if (q === q) B.push(q); } B.sort(function (a, b) { return a - b; });
-      say((k + '                              ').slice(0, 30) + ' ρ brut ' + f(r0) + ' | ρ partiel ' + f(rp) + ' [' + f(B[Math.floor(B.length * 0.025)]) + ' ; ' + f(B[Math.floor(B.length * 0.975)]) + ']' + (Math.abs(rp) > mx[950] ? ' *' : '') + ' | ΔR² croisé ' + f(loo(C.concat([x]), ly) - base));
+      say((k + '                              ').slice(0, 30) + ' ρ brut ' + f(r0) + ' | ρ partiel ' + f(rp) + ' [' + f(B[Math.floor(B.length * 0.025)]) + ' ; ' + f(B[Math.floor(B.length * 0.975)]) + ']' + (Math.abs(rp) > mx[950] ? ' *' : '') + ' | +position ' + f(part(CG, x, y)) + ' | ΔR² croisé ' + f(loo(C.concat([x]), ly) - base));
     });
   }
   async function main() {
@@ -4558,9 +4558,9 @@ if (window.L) boot(); else window.addEventListener('load', boot);
     say('graphe des flux : ' + pr.nT[1] + ' / ' + pr.nT[0] + ' mailles ordonnées');
     // cultures (RPG 2023) : terres arables
     var ar = new Float32Array(N), nA = 0, bbs = [], y0 = BB_MANCHE[1], dy = (BB_MANCHE[3] - y0) / 6; for (k = 0; k < 6; k++) bbs.push([BB_MANCHE[0], y0 + k * dy, BB_MANCHE[2], y0 + (k + 1) * dy]);
-    for (k = 0; k < 6; k++) { var b = bbs[k], base = GPF_WFS + '?' + qs({ SERVICE: 'WFS', VERSION: '2.0.0', REQUEST: 'GetFeature', TYPENAMES: 'RPG.2023:parcelles_graphiques', OUTPUTFORMAT: 'application/json', COUNT: 5000, PROPERTYNAME: 'geom,code_group', CQL_FILTER: "BBOX(geom," + b[1] + ',' + b[0] + ',' + b[3] + ',' + b[2] + ",'EPSG:4326') AND code_group IN ('1','2','3','4','5','6','7','8','9','15','24','25')" });
+    for (k = 0; k < 6; k++) { var b = bbs[k], base = GPF_WFS + '?' + qs({ SERVICE: 'WFS', VERSION: '2.0.0', REQUEST: 'GetFeature', TYPENAMES: 'RPG.2023:parcelles_graphiques', OUTPUTFORMAT: 'application/json', COUNT: 5000, PROPERTYNAME: 'geom,code_group', CQL_FILTER: "BBOX(geom," + b[1] + ',' + b[0] + ',' + b[3] + ',' + b[2] + ") AND code_group IN ('1','2','3','4','5','6','7','8','9','15','24','25')" });
       for (var st = 0; ; st += 5000) { var j = await getRetry(base + '&STARTINDEX=' + st, 'json', { cache: true, timeout: 120000 }, 5), F = normalizeFC(j); rasterPolys(G, F, function () { return 1; }, ar); nA += F.length; if (F.length < 5000) break; } }
-    say('parcelles arables chargées : ' + nA);
+    (function () { var u = 0, t = 0; for (var i = 0; i < N; i++) if (R.dom[i]) { t++; u += ar[i]; } say('parcelles arables chargées : ' + nA + ' ; ' + f(100 * u / t, 0) + ' % de la Manche'); if (!u) throw new Error('RPG vide'); })();
     // --- couches de base
     var nanDom = function (fn) { var a = new Float32Array(N); for (var i = 0; i < N; i++) a[i] = R.dom[i] ? fn(i) : NaN; return a; };
     var sE = R.scores.ESO || (R.scores.ESO = computeScores(R, 'ESO')), sU = R.scores.ESU || (R.scores.ESU = computeScores(R, 'ESU'));
@@ -4580,7 +4580,7 @@ if (window.L) boot(); else window.addEventListener('load', boot);
     var geo = function (L) { return function (i) { var s = 0, w = 0; L.forEach(function (q) { var v = q[0](i); if (v === v) { s += q[1] * Math.log(Math.max(0.05, v)); w += q[1]; } }); return w ? Math.exp(s / w) : NaN; }; };
     var V = avg(W0), znsD = function (i) { return zns(i) * (1 - rj(i)); }, rs = function (i) { return cap(eff(i)); };
     var L = {
-      'arable': function (i) { return ar[i]; }, 'prairie': function (i) { var g = String(R.clc[i]).slice(0, 2); return g === '23' ? 1 : 0; }, 'eh': null,
+      'arable': function (i) { return ar[i]; }, 'prairie': function (i) { var g = String(R.clc[i]).slice(0, 2); return g === '23' ? 1 : 0; }, 'eh': null, 'lat': function (i) { return -Math.floor(i / G.w); }, 'lon': function (i) { return i % G.w; },
       'ESO0 actuelle': V, 'ESO1 décharge x note': function (i) { return V(i) * (1 - rj(i)); }, 'ESO2 décharge sur ZNS': avg([[idp, 25], [znsD, 25], [solE, 20], [aq, 20], [pen, 10]]),
       'ESO3 +recharge effective': avg([[idp, 25], [zns, 25], [solE, 20], [aq, 20], [rs, 30]]), 'ESO4 géométrique': geo(W0),
       'ESO5 Irlande (sol,temps ZNS)': function (i) { return (1 - solU(i)) * cap(eff(i)) * Math.exp(-tuz(i) / 10); },
