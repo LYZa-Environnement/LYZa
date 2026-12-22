@@ -1539,6 +1539,14 @@ function getData(url, kind, opts) {
   });
 }
 
+// Même requête, relancée si le service refuse ou ne répond pas (Hub'Eau limite les appels rapprochés)
+async function getRetry(url, kind, opts, n) {
+  for (var k = 0; ; k++) {
+    try { return await getData(url, kind, opts); }
+    catch (e) { if (k >= (n || 5) || (e.status >= 400 && e.status < 500 && e.status !== 429 && e.status !== 408)) throw e; await new Promise(function (r) { setTimeout(r, 600 * Math.pow(2, k) * (0.7 + 0.6 * Math.random())); }); }
+  }
+}
+
 /* ---------- Emprise et services ---------- */
 var BB_MANCHE = [-1.98, 48.43, -0.70, 49.76]; // lon/lat, avec marge
 var GPF_WFS = 'https://data.geopf.fr/wfs/ows';
@@ -2536,15 +2544,15 @@ function gwHtml(R, i) {
 var PIEZO = { st: null, res: null };
 async function piezoCheck(R, prog) {
   var G = R.G, since = new Date(Date.now() - 10 * 365.25 * 864e5).toISOString().slice(0, 10);
-  var j = await getData('https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/stations?code_departement=50&size=500&fields=code_bss,libelle_pe,x,y,altitude_station,profondeur_investigation,nb_mesures_piezo,date_fin_mesure', 'json', { cache: false });
+  var j = await getRetry('https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/stations?code_departement=50&size=500&fields=code_bss,libelle_pe,x,y,altitude_station,profondeur_investigation,nb_mesures_piezo,date_fin_mesure', 'json', { cache: false });
   var st = (j.data || []).filter(function (s) { if (!s.nb_mesures_piezo || s.x == null) return false; var i = G.idx(+s.x, +s.y); return i >= 0 && R.dom[i] && R.gwDepth[i] === R.gwDepth[i]; });
-  var out = [], k = 0;
+  var out = [], k = 0, fail = 0;
   async function one(s) {
     var u = 'https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/chroniques?code_bss=' + encodeURIComponent(s.code_bss) + '&date_debut_mesure=' + since + '&size=5000&fields=profondeur_nappe,niveau_nappe_eau';
-    var c = await getData(u, 'json', { cache: false }).catch(function () { return null; });
+    var c = await getRetry(u, 'json', { cache: false, timeout: 30000 });
     var v = c && c.data ? c.data.map(function (d) { return d.profondeur_nappe; }).filter(function (x) { return x != null && isFinite(x); }) : [];
     if (!v.length && s.date_fin_mesure) { // série ancienne : toutes dates
-      c = await getData('https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/chroniques?code_bss=' + encodeURIComponent(s.code_bss) + '&size=5000&fields=profondeur_nappe', 'json', { cache: false }).catch(function () { return null; });
+      c = await getRetry('https://hubeau.eaufrance.fr/api/v1/niveaux_nappes/chroniques?code_bss=' + encodeURIComponent(s.code_bss) + '&size=5000&fields=profondeur_nappe', 'json', { cache: false, timeout: 30000 });
       v = c && c.data ? c.data.map(function (d) { return d.profondeur_nappe; }).filter(function (x) { return x != null && isFinite(x); }) : [];
     }
     // cote de l'ouvrage (repère) : cote de nappe + profondeur, sinon altitude de la station
@@ -2558,8 +2566,10 @@ async function piezoCheck(R, prog) {
       // profondeurs comptées depuis la cote de l'ouvrage : l'écart entre le sol réel et la moyenne de la maille ne compte plus
       alt: al, z: R.z[i], mod: (al === al ? al : R.z[i]) - R.gwHead[i], hand: (al === al ? al : R.z[i]) - R.z[i] + (R.hand ? R.hand[i] : NaN), cls: LITHO[R.gwCls[i]].label });
   }
-  for (var a = 0; a < st.length; a += 6) await Promise.all(st.slice(a, a + 6).map(one));
-  PIEZO.res = { list: out, stats: piezoStats(out), nSt: st.length, when: new Date() };
+  var next = 0, file = async function () { while (next < st.length) { var s = st[next++]; try { await one(s); } catch (e) { fail++; k++; if (prog) prog(k, st.length); } } };
+  await Promise.all([file(), file(), file(), file()]);
+  out.sort(function (a, b) { return a.code < b.code ? -1 : 1; });
+  PIEZO.res = { list: out, stats: piezoStats(out), nSt: st.length, fail: fail, when: new Date() };
   return PIEZO.res;
 }
 function rankOf(a) { var ix = a.map(function (v, i) { return [v, i]; }).sort(function (p, q) { return p[0] - q[0]; }), r = new Array(a.length); ix.forEach(function (p, k) { r[p[1]] = k; }); return r; }
@@ -2639,6 +2649,7 @@ function gwStatHtml(R) {
     h += '<table class="cr gwv"><tr><th></th><th>Nappe modélisée</th><th>Hauteur au-dessus du drain</th></tr>' + t(P.stats.shallow, 'Ouvrages ≤ 30 m') + t(P.stats.all, 'Tous les ouvrages') + t(P.stats.drained, 'Nappe mesurée au-dessus du drain') + '</table>';
     var sg = function (v) { return (v >= 0 ? '+' : '') + fmtNum(v, 1) + ' m'; }, D = P.stats.drained;
     h += '<p class="hint">Écart médian absolu entre la profondeur calculée et la profondeur médiane mesurée (10 dernières années, ou toute la chronique pour les ouvrages anciens) ; ρ : corrélation de rang de Spearman. Biais moyen sur tous les ouvrages : modèle ' + sg(P.stats.all.bias) + ', hauteur au-dessus du drain ' + sg(P.stats.all.biasHand) + '.</p>';
+    if (P.fail) h += '<p class="hint" style="color:#9a3412"><b>Contrôle incomplet</b> : ' + P.fail + ' ouvrage(s) sur ' + P.nSt + ' sans réponse de Hub\u2019Eau. Relancez le contrôle avant d\u2019interpréter ces écarts.</p>';
     if (P.stats.below) h += '<p class="hint">' + P.stats.below + ' ouvrage' + (P.stats.below > 1 ? 's' : '') + ' sur ' + P.stats.all.n + ' mesure' + (P.stats.below > 1 ? 'nt' : '') + ' une nappe à plus d\'1 m sous le niveau du cours d\'eau le plus proche : la hauteur au-dessus du drain ne peut pas la reproduire' + (D.n ? ' (biais moyen du modèle sur ces ouvrages : ' + sg((P.stats.all.bias * P.stats.all.n - D.bias * D.n) / P.stats.below) + ')' : '') + '. Causes probables : nappe captive sous un recouvrement, pompage ou carrière, relief local plus fin que la maille, cote du repère de mesure.' +
       (D.n ? ' Sur les ' + D.n + ' autres, biais moyen du modèle ' + sg(D.bias) + ' contre ' + sg(D.biasHand) + ' pour la hauteur au-dessus du drain' + (Math.abs(D.bias) < Math.abs(D.biasHand) && D.biasHand > 0 ? ', qui surestime la profondeur sur les interfluves.' : '.') : '') + '</p>';
     h += '<details><summary class="hint" style="cursor:pointer">Détail par ouvrage</summary><table class="cr gwv">' + P.list.slice().sort(function (a, b) { return Math.abs(b.mod - b.obs) - Math.abs(a.mod - a.obs); }).map(function (q) {
@@ -2704,7 +2715,7 @@ function initNappe() {
     try {
       var P = await piezoCheck(R, function (k, n) { b.textContent = 'Piézomètres ' + k + ' / ' + n + '…'; });
       P.runId = R.runId; gwUpdateCard();
-      toast(P.list.length + ' piézomètres comparés.');
+      toast(P.list.length + ' piézomètres comparés' + (P.fail ? ', ' + P.fail + ' sans réponse' : '') + '.');
     } catch (e) { toast('Hub\u2019Eau indisponible : ' + e.message); }
     b.textContent = t0; b.disabled = false;
   });
@@ -4465,24 +4476,24 @@ if (window.L) boot(); else window.addEventListener('load', boot);
 (function(){
  var bt=document.createElement('button'),out=document.createElement('div'),inp=document.createElement('textarea');bt.textContent='LANCER ESSAIS';inp.setAttribute('aria-label','essais');
  bt.style.cssText='position:fixed;left:700px;top:20px;z-index:9999';inp.style.cssText='position:fixed;left:700px;top:50px;z-index:9999;width:300px;height:50px';out.style.cssText='position:fixed;left:10px;top:120px;z-index:9999;background:#fff;font-size:10px;width:1380px;max-height:760px;overflow:auto';document.body.append(bt,inp,out);
- inp.value='[{"n":"ref"},{"n":"d8 na4 ne1","na":4,"nb":1,"d":8},{"n":"d5 na4 ne.5","na":4,"nb":0.5,"d":5},{"n":"dec15","dec":15},{"n":"dec15 d8 na4 ne1","dec":15,"na":4,"nb":1,"d":8},{"n":"dec8 d8 na4 ne1","dec":8,"na":4,"nb":1,"d":8}]';
+ inp.value='[{"n":"ref"},{"n":"sans calage","nc":1},{"n":"p uniforme","u":1},{"n":"dec15","dec":15},{"n":"dec8","dec":8},{"n":"d5 na4 ne.5","na":4,"nb":0.5,"d":5},{"n":"dec15 d5 na4 ne.5","dec":15,"na":4,"nb":0.5,"d":5}]';
  var say=function(t){var p=document.createElement('p');p.style.margin='2px';p.textContent=t;out.append(p);};
  var f=function(x,d){return x===x&&x!=null?(+x).toFixed(d==null?1:d):'-'};
  var med=function(a){a=a.slice().sort(function(x,y){return x-y});return a.length?a[a.length>>1]:NaN};
- var J=function(u){return getData(u,'json',{cache:false});};
+ var NF=0,J=function(u){return getRetry(u,'json',{cache:false,timeout:40000},6);};
  bt.onclick=async function(){[].forEach.call(document.body.children,function(e){if(e!==out&&e!==bt&&e!==inp)e.style.display='none';});
  try{var R=S.R,G=R.G,H='https://hubeau.eaufrance.fr/api/';await piezoCheck(R);
   // battement des piézomètres : médiane par mois civil
   var L=PIEZO.res.list,since=new Date(Date.now()-10*365.25*864e5).toISOString().slice(0,10);
-  for(var a=0;a<L.length;a+=6)await Promise.all(L.slice(a,a+6).map(async function(q){var c=await J(H+'v1/niveaux_nappes/chroniques?code_bss='+encodeURIComponent(q.code)+(q.recent?'&date_debut_mesure='+since:'')+'&size=5000&fields=date_mesure,profondeur_nappe').catch(function(){return null});if(!c||!c.data)return;var M=[];for(var m=0;m<12;m++)M.push([]);c.data.forEach(function(d){if(d.profondeur_nappe!=null)M[+d.date_mesure.slice(5,7)-1].push(d.profondeur_nappe)});var mm=M.map(function(v){return v.length>=3?med(v):NaN});if(mm.some(function(v){return v!==v}))return;q.he=Math.min.apply(0,mm);q.be=Math.max.apply(0,mm);}));
-  say('piezos avec cycle : '+L.filter(function(q){return q.he!=null}).length);
+  for(var a=0;a<L.length;a+=4)await Promise.all(L.slice(a,a+4).map(async function(q){var c=await J(H+'v1/niveaux_nappes/chroniques?code_bss='+encodeURIComponent(q.code)+(q.recent?'&date_debut_mesure='+since:'')+'&size=5000&fields=date_mesure,profondeur_nappe').catch(function(x){NF++;return null});if(!c||!c.data)return;var M=[];for(var m=0;m<12;m++)M.push([]);c.data.forEach(function(d){if(d.profondeur_nappe!=null)M[+d.date_mesure.slice(5,7)-1].push(d.profondeur_nappe)});var mm=M.map(function(v){return v.length>=3?med(v):NaN});if(mm.some(function(v){return v!==v}))return;q.he=Math.min.apply(0,mm);q.be=Math.max.apply(0,mm);}));
+  say('stations '+PIEZO.res.nSt+' comparees '+L.length+' echecs '+PIEZO.res.fail+' / chroniques '+NF+' | n<=30 '+PIEZO.res.stats.shallow.n+' n tous '+PIEZO.res.stats.all.n+' | HAND '+f(PIEZO.res.stats.shallow.madHand,2)+' '+f(PIEZO.res.stats.shallow.rhoHand,2)+' ; '+f(PIEZO.res.stats.all.madHand,2)+' '+f(PIEZO.res.stats.all.rhoHand,2));say('piezos avec cycle : '+L.filter(function(q){return q.he!=null}).length);
   // ONDE
   var on=await J(H+'v1/ecoulement/observations?code_departement=50&size=20000&fields=code_station,longitude,latitude,code_ecoulement,date_observation,libelle_cours_eau'),O={};
   on.data.forEach(function(d){var s=O[d.code_station]||(O[d.code_station]={lon:d.longitude,lat:d.latitude,n:0,sec:0,nom:d.libelle_cours_eau}),k=String(d.code_ecoulement||'');if(!/^[123]/.test(k))return;s.n++;if(k[0]!=='1')s.sec++;});
   O=Object.values(O).filter(function(s){return s.n>10&&G.idx(s.lon,s.lat)>=0});say('ONDE '+O.length+' stations, '+O.filter(function(s){return s.sec}).length+' avec assec');
   // hydrométrie
   var hs=await J(H+'v2/hydrometrie/referentiel/sites?code_departement=50&size=500&fields=code_site,libelle_site,longitude_site,latitude_site,surface_bv'),Q=[];say('sites hydro '+hs.data.length+' '+JSON.stringify(hs.data[0]));
-  for(var h of hs.data){if(!(h.surface_bv>0)||G.idx(h.longitude_site,h.latitude_site)<0)continue;var qm=await J(H+'v2/hydrometrie/obs_elab?code_entite='+h.code_site+'&grandeur_hydro_elab=QmM&date_debut_obs_elab=1991-01-01&size=5000&fields=date_obs_elab,resultat_obs_elab').catch(function(){return null});if(!qm||!qm.data||qm.data.length<96)continue;var B=[];for(var m=0;m<12;m++)B.push([]);qm.data.forEach(function(d){if(d.resultat_obs_elab!=null)B[+d.date_obs_elab.slice(5,7)-1].push(d.resultat_obs_elab)});Q.push({nom:h.libelle_site,bv:h.surface_bv,lon:h.longitude_site,lat:h.latitude_site,q:B.map(function(v){return med(v)*2629.8/h.surface_bv/1000})});}   // l/s -> mm/mois
+  for(var h of hs.data){if(!(h.surface_bv>0)||G.idx(h.longitude_site,h.latitude_site)<0)continue;var qm=await J(H+'v2/hydrometrie/obs_elab?code_entite='+h.code_site+'&grandeur_hydro_elab=QmM&date_debut_obs_elab=1991-01-01&size=5000&fields=date_obs_elab,resultat_obs_elab').catch(function(x){NF++;return null});if(!qm||!qm.data||qm.data.length<96)continue;var B=[];for(var m=0;m<12;m++)B.push([]);qm.data.forEach(function(d){if(d.resultat_obs_elab!=null)B[+d.date_obs_elab.slice(5,7)-1].push(d.resultat_obs_elab)});Q.push({nom:h.libelle_site,bv:h.surface_bv,lon:h.longitude_site,lat:h.latitude_site,q:B.map(function(v){return med(v)*2629.8/h.surface_bv/1000})});}   // l/s -> mm/mois
   say('stations de débit '+Q.length);
   var pts=O.map(function(s){return{i:G.idx(s.lon,s.lat)}}).concat(Q.map(function(s){return{i:G.idx(s.lon,s.lat),area:s.bv}}));
   say('essai | ≤30 med rho biais | tous med rho biais | ZH | réseau têtes | HE: med rho biais | BE: med rho biais | battement obs mod rho écart | ONDE rho | débit étiage(aoû-oct) obs mod rho | hiver obs mod | an obs mod | s');
