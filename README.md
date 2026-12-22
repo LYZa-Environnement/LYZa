@@ -639,6 +639,13 @@ principal si le navigateur refuse le worker).
   droite, feuille du bas sur mobile) ; tous les objets ponctuels sous le
   clic sont listés, même superposés (les marqueurs ne captent pas le clic,
   l'inspecteur les retrouve par distance à l'écran) ; valeur au survol.
+- **Couches affichées au clic** (`layersHtml`) : la fiche du point donne ce que
+  dit chaque couche affichée. Vecteurs et rasters calculés : lus en mémoire.
+  Images : une requête au clic (`ASK`) vers la Géoplateforme (cultures,
+  cadastre, zones humides probables) ou la DREAL Normandie (géologie du BRGM
+  simplifiée en 39 postes, référentiel pédologique). Le WMS du BRGM n'autorise
+  pas la lecture par une page web : IDPR officiel et épaisseur des altérites
+  restent consultables par la légende seulement.
 - **Explication des valeurs** : la note du milieu étant une moyenne pondérée,
   son écart à la moyenne de la zone se décompose exactement en apports
   poids × (note − note moyenne) ; affiché en barres pour un point, une

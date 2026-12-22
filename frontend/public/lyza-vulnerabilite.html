@@ -196,6 +196,7 @@ table.tt tr{cursor:pointer}
 .insx .obj h3{font-size:13.5px;margin:2px 0}
 .insx .obj .ow{margin-top:4px;font-size:11.5px}
 .insx .lst{margin:0;padding-left:16px}
+.insx .ly{margin:0}.insx .ly dt{font-weight:600;font-size:11.5px;color:var(--ink-dim);margin-top:7px}.insx .ly dt:first-child{margin-top:0}.insx .ly dd{margin:1px 0 0;overflow-wrap:anywhere}.insx .ly small{color:var(--ink-dim)}.insx .ly .wait{color:var(--ink-dim)}
 .insx .foot{font-size:11.5px;color:var(--ink-dim)}
 .insx table.mil td:last-child{text-align:right;word-break:break-word}
 #parcFiche,#insp .ib{overflow-wrap:anywhere}
@@ -303,7 +304,7 @@ table.tt tr{cursor:pointer}
             <button class="chip" id="preBtn" aria-pressed="false" style="flex:none">Installations, stations</button>
             <span class="hint" style="margin:0">Pressions, pour information : hors calcul. Cultures dans l'onglet Couches.</span>
           </div>
-          <p class="hint">Cliquez n'importe où sur la carte, ou sur un point (ICPE, station, captage…), pour ouvrir l'inspecteur : valeurs, facteurs qui les expliquent, pressions et enjeux à proximité.</p>
+          <p class="hint">Cliquez n'importe où sur la carte, ou sur un point (ICPE, station, captage…), pour ouvrir l'inspecteur : informations des couches affichées (géologie, sols, cultures…), valeurs, facteurs qui les expliquent, pressions et enjeux à proximité.</p>
         </div>
 
         <div class="card" id="sumCard" hidden>
@@ -2772,7 +2773,7 @@ var CATALOG = [
       legend: function (d) { var u = {}; d.forEach(function (f) { var k = solKeys(f.properties.nom_sol_dominant)[0] || 'Autre'; u[k] = SOL_COL[k] || '#cccccc'; }); return Object.keys(u).sort().map(function (k) { return [u[k], SOL_DEF[k] ? SOL_DEF[k][2] : k]; }); } }
   ] },
   { cat: 'Eaux superficielles', items: [
-    { id: 'rivers', label: "Cours d'eau (BD CARTO)", src: 'rivers', line: { color: '#1c7ed6', weight: 1.2 } },
+    { id: 'rivers', label: "Cours d'eau (BD CARTO)", src: 'rivers', line: { color: '#1c7ed6', weight: 1.2 }, name: function (p) { return p.toponyme || p.nom || 'Cours d\u2019eau sans nom'; } },
     { id: 'zhp', label: 'Zones humides probables (OFB)', wms: [GPF_WMSR, 'OFB_ZONES-HUMIDES-PROBABLES'], prod: 'OFB', op: 0.8 },
     { id: 'baignade', label: 'Sites de baignade', src: 'baignade', pt: function (p) { return { radius: 5, color: '#fff', weight: 1.5, fillColor: BAIGN_COL[p.qualite] || '#888', fillOpacity: 1 }; },
       pop: function (p) { return '<h3>' + esc(p.nom) + '</h3>' + esc(p.commune) + '<br>Qualité 2025 : <b>' + esc(p.qualite || 'non classée') + '</b>'; },
@@ -2852,7 +2853,7 @@ function toggleLayer(it, on) {
     it.layer = buildLayer(it, it.data);
     if (it.on) { it.layer.addTo(map); if (it.op) setPolyOpacity(it, it.op); }
     layerStatus(it, it.data.length > 1 ? fmtInt(it.data.length) : '');
-    updateLegend();
+    updateLegend(); if (INS.ll) renderInspector(true);
   }, function (e) { layerStatus(it, it.id === 'carteaux' || e.status === 401 || e.status === 403 ? 'compte ARS requis' : 'indisponible', true); });
 }
 function setPolyOpacity(it, op) {
@@ -3199,6 +3200,94 @@ function objHtml(hit) {
   var it = hit.it, p = hit.f.properties, h = '<div class="obj"><div class="ot">' + esc(it.label) + '</div>' + (it.pop ? it.pop(p) : '<h3>' + esc(ptName(it, p)) + '</h3>');
   return h + '</div>';
 }
+/* ---------- Couches affichées : ce qu'elles disent au point cliqué ----------
+ * Couches vectorielles et calculées : lecture directe en mémoire. Couches images : une requête par point, au clic,
+ * vers un service qui répond aux pages web (la carte du BRGM elle-même n'autorise pas cette lecture : la géologie vient
+ * de la version simplifiée en 39 postes que la DREAL a tirée de la même carte au 1/50 000). */
+var GEOIDE = 'https://ogc.geo-ide.developpement-durable.gouv.fr/wxs?map=/opt/data/stack/mapfiles/1.4/org_4930752/';
+var RPG_GR = { 1: 'Blé tendre', 2: 'Maïs', 3: 'Orge', 4: 'Autres céréales', 5: 'Colza', 6: 'Tournesol', 7: 'Autres oléagineux', 8: 'Protéagineux', 9: 'Plantes à fibres', 11: 'Gel (jachère)', 14: 'Riz', 15: 'Légumineuses à grains', 16: 'Fourrage', 17: 'Estives et landes', 18: 'Prairie permanente', 19: 'Prairie temporaire', 20: 'Vergers', 21: 'Vignes', 22: 'Fruits à coque', 23: 'Oliviers', 24: 'Autres cultures industrielles', 25: 'Légumes ou fleurs', 26: 'Canne à sucre', 27: 'Arboriculture', 28: 'Divers' };
+function geoIde(id, type, lon, lat) {   // attributs des objets DREAL Normandie au point (WFS, réponse GML)
+  var e = 0.00001, u = GEOIDE + id + '.internet.map&SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=ms:' + type + '&SRSNAME=EPSG:4326&COUNT=3&BBOX=' + [lat - e, lon - e, lat + e, lon + e].map(function (v) { return v.toFixed(6); }).join(',') + ',EPSG:4326';
+  return getData(u, 'text', { cache: false, timeout: 20000 }).then(function (x) {
+    var d = new DOMParser().parseFromString(x, 'text/xml');
+    if (/ExceptionReport/.test(x) || d.getElementsByTagName('parsererror').length) throw new Error('réponse inattendue');
+    return Array.prototype.map.call(d.getElementsByTagNameNS('*', type), function (n) { var o = {}; Array.prototype.forEach.call(n.children, function (c) { if (!c.children.length) o[c.localName] = c.textContent.trim(); }); return o; });
+  });
+}
+function gpfAt(type, geom, props, lon, lat) {
+  return getData(GPF_WFS + '?' + qs({ SERVICE: 'WFS', VERSION: '2.0.0', REQUEST: 'GetFeature', TYPENAMES: type, OUTPUTFORMAT: 'application/json', COUNT: 3, PROPERTYNAME: props, CQL_FILTER: 'INTERSECTS(' + geom + ',POINT(' + lat.toFixed(7) + ' ' + lon.toFixed(7) + '))' }), 'json', { cache: false, timeout: 20000 }).then(function (j) { return (j.features || []).map(function (f) { return f.properties; }); });
+}
+function zhpAt(lon, lat) {
+  var m = toMerc(lon, lat), d = 7.5;
+  return getData(GPF_WMSR + '?' + qs({ SERVICE: 'WMS', VERSION: '1.3.0', REQUEST: 'GetMap', LAYERS: 'OFB_ZONES-HUMIDES-PROBABLES', STYLES: '', CRS: 'EPSG:3857', BBOX: [m[0] - d, m[1] - d, m[0] + d, m[1] + d].join(','), WIDTH: 3, HEIGHT: 3, FORMAT: 'image/png', TRANSPARENT: 'true' }), 'buf', { cache: false, timeout: 20000 })
+    .then(function (b) { return createImageBitmap(new Blob([b], { type: 'image/png' })); }).then(function (bmp) {
+      var cv = document.createElement('canvas'); cv.width = cv.height = 3; var cx = cv.getContext('2d'); cx.drawImage(bmp, 0, 0); var q = cx.getImageData(1, 1, 1, 1).data;
+      if (q[3] < 20) return 0; var l = 0.3 * q[0] + 0.59 * q[1] + 0.11 * q[2]; return l < 110 ? 3 : l < 170 ? 2 : 1;
+    });
+}
+var geolAt = function (lon, lat) {
+  return Promise.all([geoIde('5fd8637e-61ef-4fb5-922c-4f0da0824810', 'drealnorm_src_litho_simplifiee_s_r28', lon, lat), geoIde('1b1f24f6-a4af-4f71-b1a7-eccc4f5c92e6', 'drealnorm_unite_carto_sol_harmonise_s_r28', lon, lat).catch(function () { return null; })]).then(function (r) {
+    var g = r[0][0], u = r[1] && r[1][0], h = g ? '<b>' + esc(String(g.libelle || '').replace(/^\d+\s*-\s*/, '').replace(/\bgres\b/g, 'grès').replace(/metamorphiques/g, 'métamorphiques')) + '</b>' : 'Aucune formation renseignée ici';
+    if (u && u.nom_ucs) h += '<br>Sol et roche mère : ' + esc(u.nom_ucs);
+    return h + '<br><small>DREAL Normandie : carte géologique du BRGM au 1/50 000 simplifiée en 39 postes' + (u && u.nom_ucs ? ' ; référentiel pédologique au 1/250 000' : '') + '. Le nom exact de la formation n\u2019est pas repris.</small>';
+  });
+};
+// Couches images : ce qu'on demande au clic. Une fonction absente = couche non interrogeable.
+var ASK = {
+  geol50: geolAt, litho: geolAt,
+  zhp: function (lon, lat) { return zhpAt(lon, lat).then(function (k) { return k ? 'Probabilité <b>' + ['', 'assez forte', 'forte', 'très forte'][k] + '</b>' : 'Hors zone humide probable'; }); },
+  rpg: function (lon, lat) { return gpfAt('RPG.2023:parcelles_graphiques', 'geom', 'code_group,code_cultu,surf_parc', lon, lat).then(function (a) { return a.length ? a.map(function (p) { return '<b>' + esc(RPG_GR[+p.code_group] || 'Culture') + '</b> (code ' + esc(p.code_cultu || '?') + '), parcelle de ' + fmtNum(+p.surf_parc, 2) + ' ha'; }).join('<br>') : 'Aucune parcelle déclarée à la PAC en 2023'; }); },
+  cadastre: function (lon, lat) { return gpfAt('CADASTRALPARCELS.PARCELLAIRE_EXPRESS:parcelle', 'geom', 'section,numero,nom_com,contenance', lon, lat).then(function (a) { return a.length ? a.map(function (p) { return '<b>Section ' + esc(p.section) + ', n° ' + esc(p.numero) + '</b> · ' + esc(p.nom_com || '') + (p.contenance ? ' · ' + fmtInt(+p.contenance) + ' m²' : ''); }).join('<br>') : 'Aucune parcelle ici (domaine public ou eau)'; }); }
+};
+var NOASK = { idprB: 'Le BRGM ne laisse pas lire cette valeur depuis une page web. La couche « IDPR recalculé » donne une valeur après le calcul.', epaiss: 'Le BRGM ne laisse pas lire cette valeur depuis une page web : se reporter à la légende.' };
+var ASKED = { key: null, res: {} };
+function askLayer(it, lon, lat) {
+  var k = lon.toFixed(6) + ',' + lat.toFixed(6); if (ASKED.key !== k) { ASKED.key = k; ASKED.res = {}; }
+  var id = ASK[it.id], c = ASKED.res[it.id]; if (c) return c;
+  c = ASKED.res[it.id] = { html: '<span class="wait">Lecture…</span>' };
+  var done = function (h) { c.html = h; if (ASKED.key !== k) return; var e = $('ask-' + it.id); if (e) e.innerHTML = h; };
+  id(lon, lat).then(done, function () { done('Service indisponible pour le moment. Cliquez à nouveau pour réessayer.'); delete ASKED.res[it.id]; });
+  return c;
+}
+function nearLine(feats, ll, tol) {   // tracé le plus proche du clic, à l'écran
+  var cp = map.latLngToContainerPoint(ll), q = map.containerPointToLatLng([cp.x + tol, cp.y + tol]), dx = Math.abs(q.lng - ll.lng), dy = Math.abs(q.lat - ll.lat), best = null, bd = tol;
+  (feats || []).forEach(function (f) {
+    var g = f.geometry, b = g && featBbox(f); if (!g || ll.lng < b[0] - dx || ll.lng > b[2] + dx || ll.lat < b[1] - dy || ll.lat > b[3] + dy) return;
+    (g.type === 'MultiLineString' ? g.coordinates : g.type === 'LineString' ? [g.coordinates] : []).forEach(function (l) {
+      for (var i = 1; i < l.length; i++) {
+        var a = map.latLngToContainerPoint([l[i - 1][1], l[i - 1][0]]), c = map.latLngToContainerPoint([l[i][1], l[i][0]]), vx = c.x - a.x, vy = c.y - a.y, n = vx * vx + vy * vy, t = n ? clamp(((cp.x - a.x) * vx + (cp.y - a.y) * vy) / n, 0, 1) : 0, d = Math.hypot(a.x + t * vx - cp.x, a.y + t * vy - cp.y);
+        if (d < bd) { bd = d; best = f; }
+      }
+    });
+  });
+  return best;
+}
+function rasterAt(R, it, lon, lat) {
+  var i = R ? R.G.idx(lon, lat) : -1, a = R && R[it.raster], d = RASTERS[it.raster]; if (!a) return R ? 'Calcul en cours ou indisponible' : 'Après le calcul';
+  var v = i >= 0 ? a[i] : NaN; if (v !== v || (i >= 0 && !R.dom[i])) return it.raster === 'gwQs' && i >= 0 && R.dom[i] ? (R.gwSat && R.gwSat[i] === 255 ? 'Cours d\u2019eau' : 'La nappe n\u2019affleure pas ici') : 'Pas de valeur ici';
+  if (it.raster === 'gwK') return '<b>' + fmtK(v) + '</b>';
+  if (it.raster === 'gwQs') return '<b>' + fmtNum(100 * v, 0) + ' %</b> de l\u2019eau souterraine ressort ici';
+  if (it.raster === 'idpr') return '<b>' + fmtNum(v, 0) + '</b>, ' + (v < 500 ? 'infiltration nettement dominante' : v < 1000 ? 'infiltration dominante' : v < 1500 ? 'ruissellement dominant' : 'ruissellement nettement dominant');
+  if (it.raster === 'twi') return '<b>' + fmtNum(v, 1) + '</b>, ' + (v < 6 ? 'terrain sec' : v < 9 ? 'humidité intermédiaire' : 'saturation fréquente');
+  return '<b>' + fmtNum(v, 1) + (d.unit ? ' ' + d.unit : '') + '</b>';
+}
+function layersHtml(R, lon, lat) {
+  var rows = [];
+  CATALOG.forEach(function (cat) {
+    cat.items.forEach(function (it) {
+      if (!it.on || it.pt || it.id === 'dep') return; var v;   // points : section « Sous le clic »
+      if (it.raster) v = rasterAt(R, it, lon, lat);
+      else if (ASK[it.id]) { if (it.id === 'litho' && LAY.geol50.on) return; v = '<span id="ask-' + it.id + '" aria-live="polite">' + askLayer(it, lon, lat).html + '</span>'; }
+      else if (it.wms || it.wmts) v = NOASK[it.id] || 'Couche image : se reporter à la légende.';
+      else if (!it.data) v = 'Chargement…';
+      else if (it.line) { var f = nearLine(it.data, INS.ll, COARSE ? 22 : 12); v = f ? '<b>' + esc(it.name(f.properties)) + '</b>' : 'Aucun tracé sous le clic'; }
+      else if (it.name) { var L = featsAt(it.data, lon, lat).slice(0, 3); v = L.length ? L.map(function (f) { return esc(it.name(f.properties) || 'Sans nom'); }).join('<br>') : 'Rien en ce point'; }
+      else return;
+      rows.push('<dt>' + esc(it.label) + '</dt><dd>' + v + '</dd>');
+    });
+  });
+  return rows.length ? '<section><h3>Couches affichées en ce point</h3><dl class="ly">' + rows.join('') + '</dl></section>' : '';
+}
 function renderInspector(keepScroll) {
   var ll = INS.ll; if (!ll) return;
   var lon = ll.lng, lat = ll.lat, R = S.R, body = $('inspBody'), sc = keepScroll ? body.scrollTop : 0, h = '';
@@ -3206,19 +3295,12 @@ function renderInspector(keepScroll) {
   $('inspTitle').textContent = com ? (com.properties.nom_officiel || com.properties.nom) : 'Point inspecté';
   $('inspSub').textContent = (com ? 'Commune ' + (com.properties.code_insee || '') + ' · ' : '') + fmtNum(lat, 5) + ' N, ' + fmtNum(lon, 5) + ' E';
   if (INS.hits.length) h += '<section><h3>Sous le clic <small>' + INS.hits.length + ' objet' + (INS.hits.length > 1 ? 's' : '') + '</small></h3>' + INS.hits.slice(0, 8).map(objHtml).join('') + (INS.hits.length > 8 ? '<p class="hint">Zoomez pour séparer les autres objets.</p>' : '') + '</section>';
+  h += layersHtml(R, lon, lat);
   if (R) {
     var i = R.G.idx(lon, lat);
     if (i < 0 || !R.dom[i]) h += '<section><p class="note">Ce point est hors de la zone calculée' + (R.core ? ' (cadre pointillé)' : '') + '.</p></section>';
     else h += analysisHtml(R, i, lon, lat);
   } else h += '<section><p class="note">Lancez le calcul (onglet Analyse) pour obtenir ici la vulnérabilité, les facteurs qui l\u2019expliquent, les pressions et les enjeux à proximité.</p></section>';
-  var extra = [];
-  CATALOG.forEach(function (cat) {
-    cat.items.forEach(function (it) {
-      if (!it.on || !it.data || !it.name || it.pt || it.id === 'dep') return;
-      featsAt(it.data, lon, lat).slice(0, 2).forEach(function (f) { extra.push('<li><b>' + esc(it.label) + '</b> : ' + esc(it.name(f.properties)) + '</li>'); });
-    });
-  });
-  if (extra.length) h += '<section><h3>Couches affichées en ce point</h3><ul class="lst">' + extra.join('') + '</ul></section>';
   var l93 = toL93(lon, lat), z = R ? R.G.idx(lon, lat) : -1;
   h += '<section class="foot">Lambert 93 : X ' + fmtInt(l93[0]) + ' · Y ' + fmtInt(l93[1]) + (z >= 0 && R.valid[z] ? ' · altitude ' + fmtNum(R.z[z], 0) + ' m' : '') +
     '<br><a href="https://www.geoportail.gouv.fr/carte?c=' + lon.toFixed(5) + ',' + lat.toFixed(5) + '&z=15&permalink=yes" target="_blank" rel="noopener">Voir sur Géoportail</a></section>';
@@ -4297,7 +4379,7 @@ function buildCatalog() {
       var srcTxt = it.wms ? it.prod + ' (WMS)' : it.wmts ? it.prod + ' (WMTS, visible en zoomant)' : it.raster ? 'calculé par l\u2019outil' : (SRC[it.src] ? SRC[it.src].prod : '');
       row.innerHTML = '<input type="checkbox" id="cb-' + it.id + '"' + (it.on ? ' checked' : '') + '><span>' + esc(it.label) + '<br><span class="src">' + esc(srcTxt) + '</span></span><span class="st" id="st-' + it.id + '"></span><div class="op"><input type="range" min="10" max="100" value="' + Math.round((it.op || 0.8) * 100) + '" aria-label="Opacité"></div>';
       var cb = row.querySelector('input[type=checkbox]'), op = row.querySelector('.op input');
-      cb.addEventListener('change', function () { row.classList.toggle('on', cb.checked); toggleLayer(it, cb.checked); });
+      cb.addEventListener('change', function () { row.classList.toggle('on', cb.checked); toggleLayer(it, cb.checked); if (INS.ll) renderInspector(true); });
       op.addEventListener('input', function () { setPolyOpacity(it, op.value / 100); });
       d.appendChild(row);
     });
