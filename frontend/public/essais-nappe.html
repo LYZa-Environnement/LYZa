@@ -2572,7 +2572,11 @@ async function piezoCheck(R, prog) {
   PIEZO.res = { list: out, stats: piezoStats(out), nSt: st.length, fail: fail, when: new Date() };
   return PIEZO.res;
 }
-function rankOf(a) { var ix = a.map(function (v, i) { return [v, i]; }).sort(function (p, q) { return p[0] - q[0]; }), r = new Array(a.length); ix.forEach(function (p, k) { r[p[1]] = k; }); return r; }
+function rankOf(a) {   // rang moyen pour les ex aequo
+  var ix = a.map(function (v, i) { return [v, i]; }).sort(function (p, q) { return p[0] - q[0]; }), r = new Array(a.length);
+  for (var k = 0; k < ix.length;) { var e = k; while (e + 1 < ix.length && ix[e + 1][0] === ix[k][0]) e++; for (var j = k; j <= e; j++) r[ix[j][1]] = (k + e) / 2; k = e + 1; }
+  return r;
+}
 function spearman(x, y) {
   var n = x.length; if (n < 4) return NaN; var rx = rankOf(x), ry = rankOf(y), mx = (n - 1) / 2, s = 0, sx = 0, sy = 0;
   for (var i = 0; i < n; i++) { s += (rx[i] - mx) * (ry[i] - mx); sx += (rx[i] - mx) * (rx[i] - mx); sy += (ry[i] - mx) * (ry[i] - mx); }
@@ -4476,7 +4480,7 @@ if (window.L) boot(); else window.addEventListener('load', boot);
 (function(){
  var bt=document.createElement('button'),out=document.createElement('div'),inp=document.createElement('textarea');bt.textContent='LANCER ESSAIS';inp.setAttribute('aria-label','essais');
  bt.style.cssText='position:fixed;left:700px;top:20px;z-index:9999';inp.style.cssText='position:fixed;left:700px;top:50px;z-index:9999;width:300px;height:50px';out.style.cssText='position:fixed;left:10px;top:120px;z-index:9999;background:#fff;font-size:10px;width:1380px;max-height:760px;overflow:auto';document.body.append(bt,inp,out);
- inp.value='[{"n":"ref"},{"n":"sans calage","nc":1},{"n":"p uniforme","u":1},{"n":"dec15","dec":15},{"n":"dec8","dec":8},{"n":"d5 na4 ne.5","na":4,"nb":0.5,"d":5},{"n":"dec15 d5 na4 ne.5","dec":15,"na":4,"nb":0.5,"d":5}]';
+ inp.value='[{"n":"ref"},{"n":"dec8","dec":8},{"n":"dec5","dec":5},{"n":"dec8 d5 na4 ne.5","dec":8,"na":4,"nb":0.5,"d":5},{"n":"dec8 d5 na4 ne1 socle","dec":8,"na":4,"nb":1,"d":5,"cl":["schiste","gres","granite","volc"]},{"n":"dec8 recale","dec":8,"rc":1}]';
  var say=function(t){var p=document.createElement('p');p.style.margin='2px';p.textContent=t;out.append(p);};
  var f=function(x,d){return x===x&&x!=null?(+x).toFixed(d==null?1:d):'-'};
  var med=function(a){a=a.slice().sort(function(x,y){return x-y});return a.length?a[a.length>>1]:NaN};
@@ -4508,11 +4512,13 @@ if (window.L) boot(); else window.addEventListener('load', boot);
    var C=L.filter(function(v){return v.he!=null&&v.obs>=0}),e=function(p,r){var d=C.map(function(v){return v[p]-v[r]});return f(med(d.map(Math.abs)),2)+' '+f(spearman(C.map(function(v){return v[p]}),C.map(function(v){return v[r]})),2)+' '+f(d.reduce(function(x,y){return x+y},0)/d.length)};
    var bo=C.map(function(v){return v.be-v.he}),bm=C.map(function(v){return v.ml-v.mh});
    var po=o.pts.slice(0,O.length),pq=o.pts.slice(O.length),low=function(p){return Math.min.apply(0,p.q)*2.6298e6/p.area/1000};
-   var ro=spearman(po.map(low),O.map(function(s){return -s.sec/s.n+1e-6*Math.random()}));
+   var ro=spearman(po.map(low),O.map(function(s){return -s.sec/s.n}));
    var ok=Q.map(function(s,k){return Math.abs(Math.log(pq[k].area/s.bv))<.2?k:-1}).filter(function(k){return k>=0}),mo=function(a,ms){return ms.reduce(function(x,m){return x+a[m]},0)/ms.length},md=function(k){return Array.from(pq[k].q,function(v){return v*2.6298e6/pq[k].area/1000})};
    var E=[7,8,9],HV=[11,0,1],AN=[0,1,2,3,4,5,6,7,8,9,10,11];var gg=function(ms){return f(med(ok.map(function(k){return mo(Q[k].q,ms)})),1)+' '+f(med(ok.map(function(k){return mo(md(k),ms)})),1)};
    say(q.n+' | '+f(s.shallow.madMod,2)+' '+f(s.shallow.rhoMod,2)+' '+f(s.shallow.bias)+' | '+f(s.all.madMod,2)+' '+f(s.all.rhoMod,2)+' '+f(s.all.bias)+' | '+f(100*R.gwStat.inZh)+'/'+f(100*R.gwStat.outZh)+' | '+f(100*n.wR/n.nR)+' '+f(100*n.wH/n.nH)+' | '+e('mh','he')+' | '+e('ml','be')+' | '+f(med(bo),2)+' '+f(med(bm),2)+' '+f(spearman(bm,bo),2)+' '+f(med(C.map(function(v,i){return Math.abs(bm[i]-bo[i])})),2)+' | '+f(ro,2)+' | '+gg(E)+' '+f(spearman(ok.map(function(k){return mo(md(k),E)}),ok.map(function(k){return mo(Q[k].q,E)})),2)+' n'+ok.length+' | '+gg(HV)+' | '+gg(AN)+' | '+f((t1-t0)/1000)+' '+f((t2-t1)/1000)+' bal '+o.its);
    var EL=[4,5,6,7,8,9],le=function(par){var v=ok.filter(function(k,i){return par<0||i%2===par}).map(function(k){var m=md(k);return EL.reduce(function(s,x){return s+Math.abs(Math.log((m[x]+.5)/(Q[k].q[x]+.5)))},0)/6});return f(Math.exp(med(v)),2)};
+   var PS=L.filter(function(v){return v.prof!=null&&v.prof<=30&&v.obs>=0}).sort(function(a,b){return a.x-b.x}),pm=function(A,par){return f(med(A.filter(function(v,i){return i%2===par}).map(function(v){return Math.abs(v.mod-v.obs)})),2)},PA=L.filter(function(v){return v.obs>=0}).sort(function(a,b){return a.x-b.x}),lb={};PA.forEach(function(v){(lb[v.cls]=lb[v.cls]||[]).push(v.mod-v.obs)});
+   say('   puits<=30 moities '+pm(PS,0)+' / '+pm(PS,1)+' ; tous '+pm(PA,0)+' / '+pm(PA,1)+' | ecart median signe par litho : '+Object.keys(lb).map(function(k){return k.slice(0,16)+' n'+lb[k].length+' '+f(med(lb[k]))+' (abs '+f(med(lb[k].map(Math.abs)))+')'}).join(' ; '));
    say('   ecart recession mai-oct x'+le(-1)+' (pairs x'+le(0)+', impairs x'+le(1)+') mois '+EL.map(function(x){return f(med(ok.map(function(k){return Q[k].q[x]})),0)+'/'+f(med(ok.map(function(k){return md(k)[x]})),0)}).join(' ')+' | battement '+LITHO.map(function(l){var X=C.filter(function(v){return v.cls===l.label});return X.length?l.id+' '+f(med(X.map(function(v){return v.be-v.he})))+'/'+f(med(X.map(function(v){return v.ml-v.mh}))):''}).filter(Boolean).join(', '));
    if(q.det){say('battement par lithologie : '+LITHO.map(function(l){var X=C.filter(function(v){return v.cls===l.label});return X.length?l.id+' n'+X.length+' obs '+f(med(X.map(function(v){return v.be-v.he})))+' mod '+f(med(X.map(function(v){return v.ml-v.mh}))):''}).filter(Boolean).join(' · '));ok.forEach(function(k){say(Q[k].nom+' '+Q[k].bv+' km² obs '+Q[k].q.map(function(v){return f(v,0)}).join(' ')+' | mod '+md(k).map(function(v){return f(v,0)}).join(' '))});O.forEach(function(s,k){say('ONDE '+s.nom+' '+f(100*s.sec/s.n,0)+'% sec, bv '+f(po[k].area,1)+' étiage mod '+f(low(po[k]),2)+' mm/mois')});}
   }catch(er){say(q.n+' ERREUR '+er.stack);}}
