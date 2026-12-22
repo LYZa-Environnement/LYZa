@@ -5,11 +5,16 @@ function m(lon,lat){return [lon*Math.PI/180*R,Math.log(Math.tan(Math.PI/4+lat*Ma
 var B='https://geoservices.brgm.fr/geologie',G='https://data.geopf.fr/wms-r/wms',V='https://data.geopf.fr/wms-v/ows',P=[['Coutances',-1.445,49.045],['Granville terre',-1.52,48.83],['Regneville',-1.545,49.01]];
 function gfi(b,l,p,f){var c=m(p[1],p[2]),d=256*2.5/2;return b+'?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetFeatureInfo&LAYERS='+l+'&QUERY_LAYERS='+l+'&STYLES=&CRS=EPSG:3857&BBOX='+[c[0]-d,c[1]-d,c[0]+d,c[1]+d].join(',')+'&WIDTH=257&HEIGHT=257&I=128&J=128&FEATURE_COUNT=5&FORMAT=image/png&INFO_FORMAT='+encodeURIComponent(f);}
 async function go(n,u){try{var r=await fetch(u),x=await r.text();say('## '+n+' | '+r.status+' | '+(r.headers.get('content-type')||'')+' | '+x.replace(/\s+/g,' ').slice(0,900)+'\n');}catch(e){say('## '+n+' | ECHEC '+e.message+'\n');}}
+var GI='https://ogc.geo-ide.developpement-durable.gouv.fr/wxs?map=/opt/data/stack/mapfiles/1.4/org_4930752/',Q='.internet.map&SERVICE=WFS&VERSION=2.0.0&REQUEST=';
+var PT=[['Coutances',-1.445,49.045],['Granville terre',-1.52,48.83],['Vire granite Saint-Pois',-1.06,48.75],['Lessay',-1.52,49.22],['Hague',-1.80,49.68]];
 (async function(){
- for(var f of ['application/json','text/plain','text/html'])await go('OFB ZHP '+f,gfi(G,'OFB_ZONES-HUMIDES-PROBABLES',P[2],f));
+ for(var id of ['5fd8637e-61ef-4fb5-922c-4f0da0824810','a438274c-8b9b-4e29-b60c-1959f0067757','1b1f24f6-a4af-4f71-b1a7-eccc4f5c92e6','142e389b-1a7c-4441-a64c-9512cec804a9']){
+  var c=await (await fetch(GI+id+Q+'GetCapabilities')).text(),n=(c.match(/<Name>([^<]+)/)||[])[1];say('#### '+n);
+  for(var p of PT){var t=Date.now(),e=0.00005,x=await (await fetch(GI+id+Q+'GetFeature&TYPENAMES='+n+'&SRSNAME=EPSG:4326&COUNT=5&BBOX='+[p[2]-e,p[1]-e,p[2]+e,p[1]+e].join(',')+',EPSG:4326')).text();
+   say(p[0]+' | '+(Date.now()-t)+' ms '+(x.length/1e3).toFixed(0)+' ko | '+x.split('<wfs:member>').slice(1).map(function(m){return (m.match(/<ms:[A-Za-z_0-9]+>[^<]+</g)||[]).map(function(q){return q.slice(4,-1).replace('>','=');}).join(' ; ');}).join(' || ').slice(0,700)+(x.indexOf('member')<0?' VIDE '+x.replace(/\s+/g,' ').slice(-250):''));}
+ }
  var w='https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&OUTPUTFORMAT=application/json&COUNT=3&TYPENAMES=';
- for(var i=0;i<2;i++){await go('RPG 2023 '+P[i][0],w+'RPG.2023:parcelles_graphiques&CQL_FILTER='+encodeURIComponent('INTERSECTS(geom,POINT('+P[i][2]+' '+P[i][1]+'))'));}
- await go('Cadastre',w+'CADASTRALPARCELS.PARCELLAIRE_EXPRESS:parcelle&CQL_FILTER='+encodeURIComponent('INTERSECTS(geom,POINT('+P[0][2]+' '+P[0][1]+'))'));
+ var r=await (await fetch(w+'RPG.2023:parcelles_graphiques&CQL_FILTER='+encodeURIComponent('INTERSECTS(geom,POINT(48.83 -1.52))'))).json();say('RPG '+JSON.stringify(r.features[0]&&r.features[0].properties));
  say('SONDE FINIE');
-})();
+})().catch(function(e){say('ERREUR '+e.message);});
 </script></html>
