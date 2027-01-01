@@ -606,6 +606,11 @@ sans clé ni serveur.
   10 %. Si rien ne correspond, les 5 parcelles les plus proches à ± 20 %.
 - **Terrains de 2 ou 3 parcelles** : lecture de la commune (20 000 parcelles au
   plus), voisinage = au moins 0,5 m de limite commune à 0,3 m près.
+- **Adresse postale** : BAN (`BAN.DATA.GOUV:ban`), lien adresse-parcelle déclaré par
+  la commune (`cad_parcelles`), sinon point adresse situé dans la parcelle. Sans
+  l'un ni l'autre, la page dit qu'il n'y a pas d'adresse et donne un repère.
+  Recherche par emprise : filtrer sur `cad_parcelles` est trop lent. Liens Apple Plans
+  et Google Maps.
 - **Lien direct** : `#commune=50429&surface=1250&ecart=0&nb=1`.
 
 ## LYZa Vulnérabilité — `frontend/public/lyza-vulnerabilite.html`

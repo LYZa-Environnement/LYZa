@@ -64,6 +64,8 @@
   #liste b{ font:700 15px var(--font-heading); }
   #liste small{ color:var(--ink-dim); }
   #liste .d{ text-align:right; }
+  #liste .ad{ grid-column:1/-1; }
+  #liste .ad:empty{ display:none; }
   .outils{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
   .outils button{ font-size:13px; border-width:1px; }
   .pied{ font-size:11.5px; color:var(--ink-dim); margin:16px 0 0; }
@@ -72,6 +74,9 @@
   .leaflet-popup-content{ font:12.5px/1.5 Verdana,Geneva,sans-serif; margin:12px 14px; }
   .pop h2{ font:700 16px var(--font-heading); margin:0 0 4px; padding-right:12px; }
   .pop p{ margin:3px 0; }
+  .cartes{ display:flex; gap:6px; margin:6px 0 4px; }
+  .cartes a{ flex:1; text-align:center; font:700 13px/1 var(--font-heading); padding:12px 6px; border-radius:8px; text-decoration:none; background:var(--accent); color:var(--accent-ink) !important; }
+  .pop .src{ color:var(--ink-dim); font-size:11.5px; }
   .pop button{ min-height:36px; font-size:12.5px; border-width:1px; margin-top:6px; }
   .leaflet-control-layers-toggle{ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26' fill='none' stroke='%231b2a1f' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M13 4 23 10 13 16 3 10zM3 15l10 6 10-6'/%3E%3C/svg%3E") !important; background-size:26px !important; background-color:#fffdf7; border-radius:4px; }
   .num{ background:none; border:0; box-shadow:none; color:#fff; font:700 13px var(--font-heading); text-shadow:0 0 3px #000,0 0 3px #000,0 0 5px #000; }
@@ -80,7 +85,7 @@
     .app{ height:auto; grid-template-columns:1fr; grid-template-rows:none; grid-template-areas:"form" "map" "res"; }
     .form,.res{ border-right:0; }
     .res{ overflow:visible; }
-    #map{ height:52vh; min-height:300px; }
+    #map{ height:66vh; min-height:400px; }
   }
 </style>
 </head>
@@ -117,7 +122,7 @@
       <button type="button" id="tout">Tout voir</button><button type="button" id="csv">CSV</button><button type="button" id="geojson">GeoJSON</button>
     </div>
     <ol id="liste"></ol>
-    <p class="pied">Données : IGN et DGFiP, Parcellaire Express (PCI) ; communes : geo.api.gouv.fr. La contenance cadastrale est fiscale : elle peut différer de la surface bornée. Le plan n'a pas de valeur juridique pour les limites.</p>
+    <p class="pied">Données : IGN et DGFiP, Parcellaire Express (PCI) ; adresses : Base Adresse Nationale ; communes : geo.api.gouv.fr. La contenance cadastrale est fiscale : elle peut différer de la surface bornée. Le plan n'a pas de valeur juridique pour les limites.</p>
   </section>
   <div id="map" aria-label="Carte des parcelles trouvées"></div>
 </div>
@@ -237,6 +242,35 @@ function assemblages(parcelles, vois, min, max, nb) {
   return out;
 }
 
+function dansContour(lon, lat, g) {
+  var dedans = false; // pair-impair sur tous les anneaux : les trous sont exclus
+  anneaux(g).forEach(function (r) {
+    for (var i = 0, j = r.length - 1; i < r.length; j = i++)
+      if ((r[i][1] > lat) !== (r[j][1] > lat) && lon < (r[j][0] - r[i][0]) * (lat - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) dedans = !dedans;
+  });
+  return dedans;
+}
+
+/* Trie les adresses de la BAN pour un résultat.
+   exactes : la commune a rattaché l'adresse à l'une des parcelles, ou, sans rattachement
+   déclaré, le point adresse tombe dans la parcelle. proche : repère si rien d'exact. */
+function adressesDe(parcelles, ban, centre) {
+  var exactes = [], proche = null, kx = Math.cos(centre[1] * Math.PI / 180);
+  ban.forEach(function (a) {
+    if (!a.nom_voie && !a.nom_ld) return;
+    var liees = String(a.cad_parcelles || '').match(/[0-9A-Z]{14}/g) || [];
+    var num = /^\d+$/.test(a.numero || '') && +a.numero > 0 && +a.numero < 5000 ? a.numero + (a.rep ? ' ' + a.rep : '') + ' ' : '';
+    var o = { texte: num + (a.nom_voie || a.nom_ld) + ', ' + a.code_postal + ' ' + a.nom_commune, lon: +a.lon, lat: +a.lat,
+      distance: Math.round(Math.hypot((a.lon - centre[0]) * kx, a.lat - centre[1]) * 111320) };
+    o.source = parcelles.some(function (p) { return liees.indexOf(p.idu) >= 0; }) ? 'commune'
+      : !liees.length && parcelles.some(function (p) { return dansContour(o.lon, o.lat, p.geometry); }) ? 'position' : '';
+    if (o.source) { if (!exactes.some(function (e) { return e.texte === o.texte; })) exactes.push(o); }
+    else if (!proche || o.distance < proche.distance) proche = o;
+  });
+  exactes.sort(function (a, b) { return (a.source === b.source ? 0 : a.source === 'commune' ? -1 : 1) || a.texte.localeCompare(b.texte, 'fr', { numeric: true }); });
+  return { exactes: exactes, proche: proche };
+}
+
 /* ---------- Page ---------- */
 (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -252,11 +286,12 @@ function assemblages(parcelles, vois, min, max, nb) {
       '&SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
       Object.assign({ maxZoom: 20, maxNativeZoom: 19, attribution: 'IGN-F/Géoplateforme' }, o));
   }
-  var map = L.map('map', { maxZoom: 20 }).setView([49.08, -1.3], 9);
+  var map = L.map('map', { maxZoom: 20, zoomControl: false }).setView([49.08, -1.3], 9);
   var photo = wmts('ORTHOIMAGERY.ORTHOPHOTOS', { format: 'image/jpeg' }), plan = wmts('GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', {});
   var cadastre = wmts('CADASTRALPARCELS.PARCELLAIRE_EXPRESS', { opacity: 0.7, minZoom: 14 });
   photo.addTo(map); cadastre.addTo(map);
-  L.control.layers({ 'Photo aérienne': photo, 'Plan IGN': plan }, { 'Cadastre': cadastre }).addTo(map);
+  L.control.layers({ 'Photo aérienne': photo, 'Plan IGN': plan }, { 'Cadastre': cadastre }, { position: 'bottomright' }).addTo(map);
+  L.control.zoom({ position: 'bottomright' }).addTo(map); // en bas : le haut est pris par la fiche
   L.control.scale({ imperial: false }).addTo(map);
   var groupe = L.featureGroup().addTo(map), couches = [];
 
@@ -275,6 +310,27 @@ function assemblages(parcelles, vois, min, max, nb) {
           return { idu: p.idu, section: p.section, numero: p.numero, prefixe: p.com_abs, contenance: p.contenance, geometry: f.geometry };
         }) };
     });
+  }
+  /* Adresses (BAN) autour d'un résultat, à 150 m près ; gardées en mémoire sur le résultat.
+     Recherche par emprise : un filtre sur cad_parcelles prend une dizaine de secondes. */
+  function adresses(r) {
+    if (!r.adresses) {
+      var b = L.geoJSON(r.parcelles.map(function (p) { return { type: 'Feature', geometry: p.geometry, properties: {} }; })).getBounds(), c = b.getCenter();
+      var dy = 150 / 111320, dx = dy / Math.cos(c.lat * Math.PI / 180), f = function (x) { return x.toFixed(6); };
+      r.adresses = json(WFS + '?' + new URLSearchParams({ SERVICE: 'WFS', VERSION: '2.0.0', REQUEST: 'GetFeature', TYPENAMES: 'BAN.DATA.GOUV:ban', OUTPUTFORMAT: 'application/json', COUNT: PAGE,
+        PROPERTYNAME: 'numero,rep,nom_voie,nom_ld,code_postal,nom_commune,cad_parcelles,lon,lat',
+        BBOX: [f(b.getSouth() - dy), f(b.getWest() - dx), f(b.getNorth() + dy), f(b.getEast() + dx), 'urn:ogc:def:crs:EPSG::4326'].join(',') })).then(function (j) {
+        return (r.trouvees = adressesDe(r.parcelles, j.features.map(function (x) { return x.properties; }), [c.lng, c.lat]));
+      });
+      r.adresses.catch(function () { r.adresses = null; }); // nouvel essai possible
+    }
+    return r.adresses;
+  }
+  /* Ouvrent l'application sur téléphone, le site sinon. */
+  function liensCarte(texte, lat, lon, parPoint) {
+    var ll = lat.toFixed(6) + ',' + lon.toFixed(6);
+    return '<span class="cartes"><a target="_blank" rel="noopener" href="https://maps.apple.com/?' + esc(new URLSearchParams({ ll: ll, q: texte })) + '">Apple Plans</a>' +
+      '<a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?' + esc(new URLSearchParams({ api: 1, query: parPoint ? ll : texte })) + '">Google Maps</a></span>';
   }
   function filtre(code, min, max) { return "code_insee='" + code + "' AND contenance BETWEEN " + min + ' AND ' + max; }
 
@@ -427,10 +483,20 @@ function assemblages(parcelles, vois, min, max, nb) {
     });
     $('liste').innerHTML = resultats.map(function (r, i) {
       return '<li><button type="button" data-i="' + i + '" aria-pressed="false"><b>' + (i + 1) + '. ' + esc(titre(r.parcelles)) + '</b><span class="d">' + nf(r.surface) + ' m²</span>' +
-        '<small>' + (r.parcelles.length > 1 ? r.parcelles.map(function (p) { return nf(p.contenance); }).join(' + ') + ' m²' : 'Section ' + esc(r.parcelles[0].section)) + '</small><small class="d">' + r.ecart + '</small></button></li>';
+        '<small>' + (r.parcelles.length > 1 ? r.parcelles.map(function (p) { return nf(p.contenance); }).join(' + ') + ' m²' : 'Section ' + esc(r.parcelles[0].section)) + '</small><small class="d">' + r.ecart + '</small><span class="ad"></span></button></li>';
     }).join('');
     $('outils').hidden = false;
     if (l.length === 1) choisir(0); else toutVoir();
+    var lot = resultats, suivant = 0; // 30 premiers résultats, 4 requêtes à la fois
+    function une() {
+      var i = suivant++;
+      if (i >= Math.min(lot.length, 30) || lot !== resultats) return;
+      adresses(lot[i]).then(function (a) {
+        var z = lot === resultats && $('liste').querySelector('[data-i="' + i + '"] .ad');
+        if (z) z.textContent = a.exactes.length ? a.exactes[0].texte + (a.exactes.length > 1 ? ' (+ ' + (a.exactes.length - 1) + ')' : '') : 'Pas d\'adresse enregistrée';
+      }, function () {}).then(une);
+    }
+    for (var k = 0; k < 4; k++) une();
   }
   function toutVoir() { map.closePopup(); marque(-1); if (groupe.getLayers().length) map.fitBounds(groupe.getBounds(), { padding: [30, 30], maxZoom: 18, animate: false }); }
   function marque(i) {
@@ -443,20 +509,27 @@ function assemblages(parcelles, vois, min, max, nb) {
     marque(i);
     var r = resultats[i], b = couches[i].getBounds(), c = b.getCenter(), ll = c.lng.toFixed(6) + ',' + c.lat.toFixed(6);
     // la fiche s'ouvre au-dessus de la parcelle, sans la cacher
-    map.fitBounds(b, { paddingTopLeft: [40, 235], paddingBottomRight: [40, 30], maxZoom: 19, animate: false });
+    map.fitBounds(b, { paddingTopLeft: [40, 270], paddingBottomRight: [40, 30], maxZoom: 19, animate: false });
     var el = document.createElement('div');
     el.className = 'pop';
-    el.innerHTML = '<h2>' + esc(titre(r.parcelles)) + '</h2><p><b>' + nf(r.surface) + ' m²</b> (' + r.ecart + ')</p><p class="adr">Recherche de l\'adresse…</p>' +
+    el.innerHTML = '<h2>' + esc(titre(r.parcelles)) + '</h2><p><b>' + nf(r.surface) + ' m²</b> (' + r.ecart + ')</p><div class="adr">Recherche de l\'adresse…</div>' +
       '<p>Identifiant : ' + r.parcelles.map(function (p) { return esc(p.idu); }).join(', ') + '</p>' +
-      '<p><a target="_blank" rel="noopener" href="https://www.geoportail.gouv.fr/carte?c=' + ll + '&z=19&permalink=yes">Géoportail</a> · ' +
-      '<a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' + c.lat.toFixed(6) + ',' + c.lng.toFixed(6) + '">Google Maps</a></p><button type="button">Copier la référence</button>';
+      '<p><a target="_blank" rel="noopener" href="https://www.geoportail.gouv.fr/carte?c=' + ll + '&z=19&permalink=yes">Voir sur Géoportail</a></p><button type="button">Copier la référence</button>';
     var bt = el.querySelector('button'), ref = commune.nom + ', ' + titre(r.parcelles) + ', ' + nf(r.surface) + ' m² (' + r.parcelles.map(function (p) { return p.idu; }).join(', ') + ')';
-    bt.onclick = function () { navigator.clipboard.writeText(ref).then(function () { bt.textContent = 'Copié'; }, function () { bt.textContent = 'Copie refusée'; }); };
-    L.popup({ maxWidth: 270, autoPanPadding: [20, 20] }).setLatLng([b.getNorth(), c.lng]).setContent(el).openOn(map);
-    json('https://data.geopf.fr/geocodage/reverse?index=address&limit=1&lon=' + c.lng.toFixed(6) + '&lat=' + c.lat.toFixed(6)).then(function (j) {
-      var p = j.features && j.features[0] && j.features[0].properties;
-      el.querySelector('.adr').textContent = p ? 'Adresse la plus proche : ' + p.label + (p.distance > 15 ? ' (à ' + nf(Math.round(p.distance)) + ' m)' : '') : 'Pas d\'adresse à proximité.';
-    }).catch(function () { el.querySelector('.adr').textContent = ''; });
+    bt.onclick = function () { navigator.clipboard.writeText(ref + (r.trouvees && r.trouvees.exactes.length ? ', ' + r.trouvees.exactes.map(function (a) { return a.texte; }).join(' ; ') : '')).then(function () { bt.textContent = 'Copié'; }, function () { bt.textContent = 'Copie refusée'; }); };
+    var pop = L.popup({ maxWidth: 290, autoPanPadding: [10, 10] }).setLatLng([b.getNorth(), c.lng]).setContent(el).openOn(map), zone = el.querySelector('.adr');
+    adresses(r).then(function (a) {
+      if (a.exactes.length) {
+        zone.innerHTML = (a.exactes.length > 1 ? '<p>' + a.exactes.length + ' adresses sur cette parcelle :</p>' : '') + a.exactes.slice(0, 4).map(function (x) {
+          return '<p><b>' + esc(x.texte) + '</b>' + liensCarte(x.texte, x.lat, x.lon) + '</p>';
+        }).join('') + (a.exactes.length > 4 ? '<p>Les autres sont dans l\'export CSV.</p>' : '') +
+          '<p class="src">' + (a.exactes[0].source === 'commune' ? 'Adresse rattachée à la parcelle par la commune.' : 'Point adresse situé dans la parcelle.') + '</p>';
+      } else {
+        zone.innerHTML = '<p><b>Pas d\'adresse postale enregistrée pour cette parcelle.</b></p>' + (a.proche ? '<p>Repère : ' + esc(a.proche.texte) + ', à ' + nf(a.proche.distance) + ' m.</p>' : '') +
+          '<p>Ouvrir l\'emplacement :' + liensCarte(titre(r.parcelles), c.lat, c.lng, true) + '</p>';
+      }
+    }, function () { zone.innerHTML = '<p>Le service des adresses ne répond pas.</p><p>Ouvrir l\'emplacement :' + liensCarte(titre(r.parcelles), c.lat, c.lng, true) + '</p>'; })
+      .then(function () { if (pop.isOpen()) pop.update(); });
   }
   $('liste').addEventListener('click', function (e) {
     var b = e.target.closest('button');
@@ -475,10 +548,10 @@ function assemblages(parcelles, vois, min, max, nb) {
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
   }
   $('csv').addEventListener('click', function () {
-    var l = [['resultat', 'idu', 'section', 'numero', 'contenance_m2', 'surface_resultat_m2', 'longitude', 'latitude']];
+    var l = [['resultat', 'idu', 'section', 'numero', 'contenance_m2', 'surface_resultat_m2', 'longitude', 'latitude', 'adresses']];
     resultats.forEach(function (r, i) { r.parcelles.forEach(function (p) {
       var c = L.geoJSON(p.geometry).getBounds().getCenter();
-      l.push([i + 1, p.idu, p.section, p.numero, p.contenance, r.surface, c.lng.toFixed(6).replace('.', ','), c.lat.toFixed(6).replace('.', ',')]);
+      l.push([i + 1, p.idu, p.section, p.numero, p.contenance, r.surface, c.lng.toFixed(6).replace('.', ','), c.lat.toFixed(6).replace('.', ','), r.trouvees ? r.trouvees.exactes.map(function (a) { return a.texte; }).join(' | ') : '']);
     }); });
     telecharge('csv', 'text/csv;charset=utf-8', '\ufeff' + l.map(function (x) { return x.join(';'); }).join('\r\n'));
   });
