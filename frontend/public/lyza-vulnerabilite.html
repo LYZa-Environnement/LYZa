@@ -2931,21 +2931,23 @@ function piezoLayerClass() {
         if (gr.length) {
           gr.sort(function (a, b) { return a - b; }); var need = 16 * gr[gr.length >> 1], step = PIEZO_STEPS.find(function (e) { return e >= need; }) || 100;
           this.step = step;
-          var X = function (a) { return ox + (bx0 + a + 0.5) * fs; }, Y = function (b) { return oy + (by0 + b + 0.5) * fs; }, lab = [], used = {};
+          var X = function (a) { return ox + (bx0 + a + 0.5) * fs; }, Y = function (b) { return oy + (by0 + b + 0.5) * fs; }, lab = [], cand = [];
           ctx.lineCap = 'round';
           for (var k = Math.ceil(lo / step); k <= Math.floor(hi / step); k++) {
             var lv = k * step, major = k % 5 === 0, path = new Path2D(), any = false;
             contourSegs(H, w, h, lv, function (xa, ya, xb, yb) {
               var px = X(xa), py = Y(ya), qx = X(xb), qy = Y(yb); path.moveTo(px, py); path.lineTo(qx, qy); any = true;
-              if (major) { var bin = Math.floor(px / 110) + ':' + Math.floor(py / 70); if (!used[bin] && Math.hypot(qx - px, qy - py) > 1.5) { used[bin] = 1; lab.push([(px + qx) / 2, (py + qy) / 2, Math.atan2(qy - py, qx - px), lv]); } }
+              if (Math.hypot(qx - px, qy - py) > 1.5) cand.push([(px + qx) / 2, (py + qy) / 2, Math.atan2(qy - py, qx - px), lv, major]);
             });
             if (!any) continue;
             ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = major ? 4 : 2.6; ctx.stroke(path);
             ctx.strokeStyle = PIEZO_COL; ctx.lineWidth = major ? 2 : 1; ctx.stroke(path);
           }
+          // cotes : d'abord sur les courbes épaisses, puis sur les fines, à bonne distance les unes des autres
+          [true, false].forEach(function (mj) { cand.forEach(function (q) { if (q[4] !== mj) return; for (var e = 0; e < lab.length; e++) { var ddx = lab[e][0] - q[0], ddy = lab[e][1] - q[1], dm = lab[e][3] === q[3] ? 130 : 48; if (ddx * ddx + ddy * ddy < dm * dm) return; } lab.push(q); }); });
           // flèches : seulement quand une vallée fait plus que l'écart entre deux flèches
           var gap = 46, mpp = G.ground / s, self = this;
-          if (gap * mpp <= 1300) {
+          if (gap * mpp <= 850) {
             var ar = new Path2D(), ax0 = Math.ceil(org.x / gap) * gap - org.x, ay0 = Math.ceil(org.y / gap) * gap - org.y;
             for (var ay = ay0; ay < Hh; ay += gap) for (var ax = ax0; ax < W; ax += gap) {
               var u = (ax - ox) / fs - bx0 - 0.5, vv = (ay - oy) / fs - by0 - 0.5, xi = Math.floor(u), yi = Math.floor(vv); if (xi < 0 || yi < 0 || xi >= w - 1 || yi >= h - 1) continue;
@@ -2957,8 +2959,8 @@ function piezoLayerClass() {
             }
             ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 5; ctx.stroke(ar); ctx.strokeStyle = '#111'; ctx.lineWidth = 2; ctx.stroke(ar);
           }
-          ctx.font = '700 11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-          lab.forEach(function (l) { var a = l[2]; if (a > Math.PI / 2) a -= Math.PI; if (a < -Math.PI / 2) a += Math.PI; ctx.save(); ctx.translate(l[0], l[1]); ctx.rotate(a); ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.strokeText(fmtNum(l[3], step < 1 ? 1 : 0), 0, 0); ctx.fillStyle = PIEZO_COL; ctx.fillText(fmtNum(l[3], step < 1 ? 1 : 0), 0, 0); ctx.restore(); });
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+          lab.forEach(function (l) { var a = l[2]; if (a > Math.PI / 2) a -= Math.PI; if (a < -Math.PI / 2) a += Math.PI; ctx.save(); ctx.font = (l[4] ? '700 11.5px' : '600 10px') + ' system-ui, sans-serif'; ctx.translate(l[0], l[1]); ctx.rotate(a); ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.strokeText(fmtNum(l[3], step < 1 ? 1 : 0), 0, 0); ctx.fillStyle = PIEZO_COL; ctx.fillText(fmtNum(l[3], step < 1 ? 1 : 0), 0, 0); ctx.restore(); });
         }
       }
       if (this.step !== old || this.arrows !== oldA) { var el = $('piezoLeg'); if (el) el.innerHTML = piezoLegTxt(this); }
@@ -2968,7 +2970,7 @@ function piezoLayerClass() {
 function piezoLegTxt(l) {
   var sw = function (b) { return '<span class="sw" style="height:0;border:0;border-top:' + b + 'px solid ' + PIEZO_COL + ';background:none"></span>'; };
   if (!l || !l.step) return '<div class="li">Pas de nappe calculée dans cette vue</div>';
-  return '<div class="li">' + sw(1) + 'une courbe tous les ' + fmtNum(l.step, l.step < 1 ? 1 : 0) + ' m</div><div class="li">' + sw(3) + 'tous les ' + fmtNum(l.step * 5, l.step * 5 % 1 ? 1 : 0) + ' m, cote en m NGF</div><div class="li">' + (l.arrows ? '<b style="display:inline-block;min-width:16px;text-align:center">→</b> sens d\u2019écoulement de la nappe' : 'Zoomez pour voir les flèches d\u2019écoulement') + '</div>';
+  return '<div class="li">' + sw(1) + 'une courbe tous les ' + fmtNum(l.step, l.step < 1 ? 1 : 0) + ' m</div><div class="li">' + sw(3) + 'tous les ' + fmtNum(l.step * 5, l.step * 5 % 1 ? 1 : 0) + ' m</div><div class="li" style="color:var(--ink-dim)">chiffres : cote de la nappe, en m NGF</div><div class="li">' + (l.arrows ? '<b style="display:inline-block;min-width:16px;text-align:center">→</b> sens d\u2019écoulement de la nappe' : 'Zoomez pour voir les flèches d\u2019écoulement') + '</div>';
 }
 function piezoLegend(it) { return '<div class="sec"><h4>Carte piézométrique (nappe modélisée)</h4><div id="piezoLeg">' + piezoLegTxt(it.layer) + '</div></div>'; }
 function rasterLayer(key) {

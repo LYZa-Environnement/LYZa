@@ -714,7 +714,7 @@ principal si le navigateur refuse le worker).
 - **Carte piézométrique** (`PiezoLayer`, couche `r_gwc`) : courbes d'égale
   cote de la nappe modélisée et flèches de plus forte pente, dessinées sur un
   canvas à chaque déplacement (écart entre courbes de 0,5 à 100 m selon le
-  zoom, flèches à partir du zoom 12 environ). À ne pas confondre avec le
+  zoom, flèches à partir du zoom 12,5 environ). À ne pas confondre avec le
   « trajet de surface » de l'inspecteur, qui suit le relief (D8) et ignore
   la nappe.
 - **Trajet souterrain** (`particles.js`, commande `track` du worker) : 2 000
