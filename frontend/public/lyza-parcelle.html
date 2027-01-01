@@ -30,11 +30,11 @@
   html,body{ height:100%; }
   body{ margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 Verdana,Geneva,sans-serif; }
   [hidden]{ display:none !important; }
-  .app{ display:grid; height:100vh; grid-template-columns:372px 1fr; grid-template-rows:auto 1fr; grid-template-areas:"form map" "res map"; }
+  .app{ display:grid; min-height:100vh; grid-template-columns:372px 1fr; grid-template-rows:auto 1fr; grid-template-areas:"form map" "res map"; }
   .form{ grid-area:form; background:var(--bg-panel); padding:0 18px 16px; border-right:1px solid var(--line); border-bottom:1px solid var(--line); }
   .form::before{ content:""; display:block; height:5px; margin:0 -18px 12px; background:linear-gradient(90deg,var(--accent) 0 33%,var(--danger) 33% 66%,var(--warn) 66%); }
-  .res{ grid-area:res; overflow-y:auto; background:var(--bg); border-right:1px solid var(--line); padding:14px 18px 20px; }
-  #map{ grid-area:map; background:#dfe6e2; z-index:0; }
+  .res{ grid-area:res; background:var(--bg); border-right:1px solid var(--line); padding:14px 18px 20px; }
+  #map{ grid-area:map; position:sticky; top:0; height:100vh; background:#dfe6e2; z-index:0; }
   nav{ display:flex; gap:14px; font-size:12px; }
   a{ color:var(--accent); }
   h1{ font:800 22px/1.15 var(--font-heading); margin:10px 0 2px; }
@@ -50,6 +50,12 @@
   #sugg small{ color:var(--ink-dim); }
   .aide{ font-size:12px; color:var(--ink-dim); min-height:17px; margin-top:3px; }
   .duo{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  details{ margin-top:12px; border-top:1px solid var(--line); }
+  summary{ font:700 15px var(--font-heading); padding:12px 0 6px; cursor:pointer; }
+  summary span{ color:var(--accent); }
+  summary:focus-visible{ outline:3px solid var(--accent); }
+  #sans{ min-height:38px; font-size:13px; border-width:1px; margin-top:10px; }
+  #sans:disabled{ opacity:.45; cursor:default; }
   button{ font:700 14px var(--font-heading); min-height:44px; padding:0 14px; cursor:pointer; color:var(--ink); background:var(--paper); border:2px solid var(--ink); border-radius:8px; }
   .go{ width:100%; margin-top:14px; font-size:16px; background:var(--accent); color:var(--accent-ink); box-shadow:3px 3px 0 var(--ink); }
   .go:active{ transform:translate(2px,2px); box-shadow:1px 1px 0 var(--ink); }
@@ -65,7 +71,8 @@
   #liste small{ color:var(--ink-dim); }
   #liste .d{ text-align:right; }
   #liste .ad{ grid-column:1/-1; }
-  #liste .ad:empty{ display:none; }
+  #liste .ad:empty,#liste .tags:empty{ display:none; }
+  #liste .tags{ grid-column:1/-1; color:var(--ink-dim); font-size:12px; }
   .outils{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
   .outils button{ font-size:13px; border-width:1px; }
   .pied{ font-size:11.5px; color:var(--ink-dim); margin:16px 0 0; }
@@ -82,10 +89,9 @@
   .num{ background:none; border:0; box-shadow:none; color:#fff; font:700 13px var(--font-heading); text-shadow:0 0 3px #000,0 0 3px #000,0 0 5px #000; }
   .num::before{ display:none; }
   @media (max-width:760px){
-    .app{ height:auto; grid-template-columns:1fr; grid-template-rows:none; grid-template-areas:"form" "map" "res"; }
+    .app{ grid-template-columns:1fr; grid-template-rows:none; grid-template-areas:"form" "map" "res"; }
     .form,.res{ border-right:0; }
-    .res{ overflow:visible; }
-    #map{ height:66vh; min-height:400px; }
+    #map{ position:relative; height:66vh; min-height:400px; }
   }
 </style>
 </head>
@@ -112,6 +118,20 @@
       <div><label for="nb">Terrain fait de</label>
         <select id="nb"><option value="1">1 parcelle</option><option value="2">1 ou 2 voisines</option><option value="3">1 à 3 voisines</option></select></div>
     </div>
+    <details id="filtres">
+      <summary>Filtres <span id="nbf"></span></summary>
+      <div class="duo">
+        <div><label for="f-bati">Bâti</label><select id="f-bati"><option value="">Indifférent</option><option value="oui">Avec bâtiment</option><option value="non">Sans bâtiment</option></select></div>
+        <div><label for="f-route">Accès</label><select id="f-route"><option value="">Indifférent</option><option value="route">Bord de route</option><option value="voie">Route ou chemin</option><option value="non">Ni l'un ni l'autre</option></select></div>
+        <div><label for="f-ban">Adresse postale</label><select id="f-ban"><option value="">Indifférent</option><option value="oui">Avec adresse</option><option value="non">Sans adresse</option></select></div>
+        <div><label for="f-urba">Zone du PLU</label><select id="f-urba"><option value="">Indifférent</option><option value="U">U, urbaine</option><option value="AU">AU, à urbaniser</option><option value="A">A, agricole</option><option value="N">N, naturelle</option></select></div>
+        <div><label for="f-rpg">Culture (PAC)</label><select id="f-rpg"><option value="">Indifférent</option><option value="oui">Déclarée</option><option value="non">Non déclarée</option></select></div>
+        <div><label for="f-eau">Cours d'eau</label><select id="f-eau"><option value="">Indifférent</option><option value="oui">À moins de 35 m</option><option value="non">À plus de 35 m</option></select></div>
+        <div><label for="f-section">Section</label><input id="f-section" type="text" maxlength="2" placeholder="ZI" autocapitalize="characters"></div>
+      </div>
+      <button type="button" id="sans" disabled>Effacer les filtres</button>
+      <div class="aide" id="bilan"></div>
+    </details>
     <button class="go" id="go" type="submit">Trouver la parcelle</button>
   </form>
 
@@ -122,7 +142,7 @@
       <button type="button" id="tout">Tout voir</button><button type="button" id="csv">CSV</button><button type="button" id="geojson">GeoJSON</button>
     </div>
     <ol id="liste"></ol>
-    <p class="pied">Données : IGN et DGFiP, Parcellaire Express (PCI) ; adresses : Base Adresse Nationale ; communes : geo.api.gouv.fr. La contenance cadastrale est fiscale : elle peut différer de la surface bornée. Le plan n'a pas de valeur juridique pour les limites.</p>
+    <p class="pied">Données : IGN et DGFiP, Parcellaire Express (PCI) ; adresses : Base Adresse Nationale ; bâti, routes et cours d'eau : BD TOPO ; zonage : Géoportail de l'urbanisme ; cultures : registre parcellaire graphique ; communes : geo.api.gouv.fr. La contenance cadastrale est fiscale : elle peut différer de la surface bornée. Le plan n'a pas de valeur juridique pour les limites.</p>
   </section>
   <div id="map" aria-label="Carte des parcelles trouvées"></div>
 </div>
@@ -271,6 +291,111 @@ function adressesDe(parcelles, ban, centre) {
   return { exactes: exactes, proche: proche };
 }
 
+/* Ce que les données publiques disent d'un résultat (une ou plusieurs parcelles).
+   d : { bati, route, eau, rpg, urba } -> listes d'objets GeoJSON voisins. Une couche absente n'est pas évaluée. */
+function caracteres(parcelles, d) {
+  var o = anneaux(parcelles[0].geometry)[0][0], ky = 111320, kx = ky * Math.cos(o[1] * Math.PI / 180);
+  var P = function (c) { return [(c[0] - o[0]) * kx, (c[1] - o[1]) * ky]; };
+  var enM = function (g) { return { type: 'Polygon', coordinates: anneaux(g).map(function (r) { return r.map(P); }) }; };
+  var boite = function (pts) { var b = [Infinity, Infinity, -Infinity, -Infinity]; pts.forEach(function (c) { b[0] = Math.min(b[0], c[0]); b[1] = Math.min(b[1], c[1]); b[2] = Math.max(b[2], c[0]); b[3] = Math.max(b[3], c[1]); }); return b; };
+  var plat = function (g) { return [].concat.apply([], g.coordinates); };
+  var aire = function (g) { return Math.abs(g.coordinates.reduce(function (s, r) { var a = 0; for (var i = 1; i < r.length; i++) a += r[i - 1][0] * r[i][1] - r[i][0] * r[i - 1][1]; return s + a / 2; }, 0)); };
+  var semis = function (g, b, pas) { var l = []; for (var x = b[0] + pas / 2; x < b[2]; x += pas) for (var y = b[1] + pas / 2; y < b[3]; y += pas) if (dansContour(x, y, g)) l.push([x, y]); return l; };
+  var terr = parcelles.map(function (p) { return enM(p.geometry); }), B = boite([].concat.apply([], terr.map(plat)));
+  var dedans = function (x, y) { return terr.some(function (t) { return dansContour(x, y, t); }); };
+  var pres = function (b, m) { return b[0] <= B[2] + m && b[2] >= B[0] - m && b[1] <= B[3] + m && b[3] >= B[1] - m; };
+  var out = {};
+
+  if (d.bati) { // emprise des bâtiments dans la parcelle, par semis de points
+    out.bati = { m2: 0, n: 0 };
+    d.bati.forEach(function (f) {
+      var g = enM(f.geometry), b = boite(plat(g));
+      if (!pres(b, 0)) return;
+      var a = aire(g), pts = semis(g, b, Math.max(0.4, Math.sqrt(a / 150)));
+      if (!pts.length) return;
+      var part = pts.filter(function (c) { return dedans(c[0], c[1]); }).length / pts.length;
+      // un débord de mur mitoyen ne fait pas une parcelle bâtie
+      if (part >= 0.5 || part * a >= 10) { out.bati.m2 += part * a; out.bati.n++; }
+    });
+    out.bati.m2 = Math.round(out.bati.m2);
+  }
+
+  var interieur = function () {
+    var a = terr.reduce(function (s, t) { return s + aire(t); }, 0), pas = Math.max(0.5, Math.sqrt(a / 150)), l = [];
+    terr.forEach(function (t) { l = l.concat(semis(t, boite(plat(t)), pas)); });
+    return l.length ? l : [[(B[0] + B[2]) / 2, (B[1] + B[3]) / 2]];
+  };
+  var semisTerrain = d.rpg || d.urba ? interieur() : null;
+  var parts = function (l) { // part du terrain couverte par chaque objet, de la plus grande à la plus petite
+    return l.map(function (f) {
+      var g = enM(f.geometry);
+      return pres(boite(plat(g)), 0) ? { f: f, part: semisTerrain.filter(function (c) { return dansContour(c[0], c[1], g); }).length / semisTerrain.length } : null;
+    }).filter(function (x) { return x && x.part > 0; }).sort(function (a, b) { return b.part - a.part; });
+  };
+  if (d.rpg) out.rpg = { part: Math.min(1, parts(d.rpg).reduce(function (s, x) { return s + x.part; }, 0)) };
+  if (d.urba) {
+    var z = parts(d.urba)[0], t = z && String(z.f.properties.typezone || '').toUpperCase();
+    out.urba = z ? { type: t.indexOf('AU') === 0 ? 'AU' : t.charAt(0), libelle: z.f.properties.libelle || t } : { type: '' };
+  }
+
+  if (d.route || d.eau) {
+    var perim = 0, bord = [];
+    terr.forEach(function (t) { t.coordinates.forEach(function (r) { for (var i = 1; i < r.length; i++) perim += Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]); }); });
+    var pas = Math.max(1, perim / 600);
+    terr.forEach(function (t) { t.coordinates.forEach(function (r) { for (var i = 1; i < r.length; i++) {
+      var L = Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]), n = Math.max(1, Math.round(L / pas));
+      for (var q = 0; q < n; q++) bord.push([r[i - 1][0] + (r[i][0] - r[i - 1][0]) * (q + 0.5) / n, r[i - 1][1] + (r[i][1] - r[i - 1][1]) * (q + 0.5) / n, L / n]);
+    } }); });
+    var lignes = function (l, m) { // segments en mètres des lignes proches
+      var s = [];
+      l.forEach(function (f) {
+        (f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates).forEach(function (c) {
+          c = c.map(P);
+          for (var i = 1; i < c.length; i++) if (pres(boite([c[i - 1], c[i]]), m)) s.push([c[i - 1], c[i], f.properties]);
+        });
+      });
+      return s;
+    };
+    var dist = function (x, y, a, b) { var dx = b[0] - a[0], dy = b[1] - a[1], u = dx * dx + dy * dy, t = u ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / u)) : 0; return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); };
+  }
+  if (d.route) { // longueur de limite qui longe la voie : axe à moins d'une demi-chaussée + 6 m (accotement, fossé, précision)
+    var S = lignes(d.route.filter(function (f) { return !(+f.properties.position_par_rapport_au_sol < 0) && !/escalier|bac|cyclable/i.test(f.properties.nature || ''); }), 20);
+    out.route = { route: 0, chemin: 0 };
+    bord.forEach(function (c) {
+      var rt = false, ch = false;
+      S.forEach(function (g) {
+        var chemin = /chemin|sentier/i.test(g[2].nature || '');
+        if (chemin ? ch : rt) return;
+        if (dist(c[0], c[1], g[0], g[1]) <= Math.min(12, Math.max(3, +g[2].largeur_de_chaussee || (chemin ? 3 : 4)) / 2) + 6) { if (chemin) ch = true; else rt = true; }
+      });
+      if (rt) out.route.route += c[2]; else if (ch) out.route.chemin += c[2];
+    });
+    out.route.route = Math.round(out.route.route); out.route.chemin = Math.round(out.route.chemin);
+  }
+  if (d.eau) { // distance au bord du cours d'eau (axe moins demi-largeur) ; fossés exclus
+    var m = Infinity;
+    lignes(d.eau.filter(function (f) { return f.properties.fosse !== true; }), 80).forEach(function (g) {
+      if (dedans(g[0][0], g[0][1])) { m = 0; return; }
+      var w = String(g[2].classe_de_largeur || '').match(/\d+/g), demi = w ? Math.max.apply(null, w) / 2 : 0;
+      bord.forEach(function (c) { m = Math.min(m, Math.max(0, dist(c[0], c[1], g[0], g[1]) - demi)); });
+    });
+    out.eau = { m: m <= 50 ? Math.round(m) : null };
+  }
+  return out;
+}
+
+var FACADE_MIN = 4; // m : en dessous, la parcelle ne fait que toucher la voie par un angle
+function passeFiltres(i, f, sections) {
+  var ouiNon = function (v, x) { return !v || (v === 'oui') === x; };
+  return (!f.section || sections.every(function (x) { return x.replace(/^0/, '') === f.section; })) &&
+    (!f.bati || ouiNon(f.bati, i.bati.n > 0)) &&
+    (!f.ban || ouiNon(f.ban, i.ban.exactes.length > 0)) &&
+    (!f.rpg || ouiNon(f.rpg, i.rpg.part >= 0.3)) &&
+    (!f.eau || ouiNon(f.eau, i.eau.m != null && i.eau.m <= 35)) &&
+    (!f.urba || i.urba.type === f.urba) &&
+    (!f.route || (f.route === 'route' ? i.route.route >= FACADE_MIN : (i.route.route + i.route.chemin >= FACADE_MIN) === (f.route === 'voie')));
+}
+
 /* ---------- Page ---------- */
 (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -311,20 +436,80 @@ function adressesDe(parcelles, ban, centre) {
         }) };
     });
   }
-  /* Adresses (BAN) autour d'un résultat, à 150 m près ; gardées en mémoire sur le résultat.
-     Recherche par emprise : un filtre sur cad_parcelles prend une dizaine de secondes. */
-  function adresses(r) {
-    if (!r.adresses) {
-      var b = L.geoJSON(r.parcelles.map(function (p) { return { type: 'Feature', geometry: p.geometry, properties: {} }; })).getBounds(), c = b.getCenter();
-      var dy = 150 / 111320, dx = dy / Math.cos(c.lat * Math.PI / 180), f = function (x) { return x.toFixed(6); };
-      r.adresses = json(WFS + '?' + new URLSearchParams({ SERVICE: 'WFS', VERSION: '2.0.0', REQUEST: 'GetFeature', TYPENAMES: 'BAN.DATA.GOUV:ban', OUTPUTFORMAT: 'application/json', COUNT: PAGE,
-        PROPERTYNAME: 'numero,rep,nom_voie,nom_ld,code_postal,nom_commune,cad_parcelles,lon,lat',
-        BBOX: [f(b.getSouth() - dy), f(b.getWest() - dx), f(b.getNorth() + dy), f(b.getEast() + dx), 'urn:ogc:def:crs:EPSG::4326'].join(',') })).then(function (j) {
-        return (r.trouvees = adressesDe(r.parcelles, j.features.map(function (x) { return x.properties; }), [c.lng, c.lat]));
+  /* --- Couches voisines : lues par carreaux d'environ 1 km, gardées en mémoire --- */
+  var COUCHES = { // marge en mètres autour du carreau
+    bati: { nom: 'bâtiments', t: 'BDTOPO_V3:batiment', p: 'cleabs,usage_1,geometrie', tri: 'cleabs', marge: 10 },
+    route: { nom: 'routes', t: 'BDTOPO_V3:troncon_de_route', p: 'cleabs,nature,position_par_rapport_au_sol,largeur_de_chaussee,geometrie', tri: 'cleabs', marge: 30 },
+    ban: { nom: 'adresses', t: 'BAN.DATA.GOUV:ban', p: 'id,numero,rep,nom_voie,nom_ld,code_postal,nom_commune,cad_parcelles,lon,lat', tri: 'id', marge: 150 },
+    urba: { nom: 'zones du PLU', t: 'wfs_du:zone_urba', p: 'gid,libelle,typezone,the_geom', tri: 'gid', marge: 5 },
+    rpg: { nom: 'cultures', t: 'RPG.LATEST:parcelles_graphiques', p: 'code_cultu,geom', marge: 5 },
+    eau: { nom: 'cours d\'eau', t: 'BDTOPO_V3:troncon_hydrographique', p: 'cleabs,nature,fosse,classe_de_largeur,geometrie', tri: 'cleabs', marge: 80 }
+  };
+  var TOUTES = Object.keys(COUCHES), CX = 0.015, CY = 0.01, carreaux = {};
+  function lisCarreau(k, x, y) {
+    var cle = k + ':' + x + ':' + y, c = COUCHES[k];
+    if (carreaux[cle]) return carreaux[cle];
+    var dy = c.marge / 111320, dx = dy / Math.cos(y * CY * Math.PI / 180), f = function (v) { return v.toFixed(6); }, tout = [];
+    var q = { SERVICE: 'WFS', VERSION: '2.0.0', REQUEST: 'GetFeature', TYPENAMES: c.t, OUTPUTFORMAT: 'application/json', COUNT: PAGE, PROPERTYNAME: c.p,
+      BBOX: [f(y * CY - dy), f(x * CX - dx), f((y + 1) * CY + dy), f((x + 1) * CX + dx), 'urn:ogc:def:crs:EPSG::4326'].join(',') };
+    if (c.tri) q.SORTBY = c.tri;
+    carreaux[cle] = (function page(n) {
+      q.STARTINDEX = n * PAGE;
+      return json(WFS + '?' + new URLSearchParams(q)).then(function (j) {
+        if (!Array.isArray(j.features)) throw new Error('réponse inattendue');
+        tout = tout.concat(j.features);
+        return c.tri && j.features.length === PAGE && n < 5 ? page(n + 1) : tout.filter(function (o) { return o.geometry || k === 'ban'; });
       });
-      r.adresses.catch(function () { r.adresses = null; }); // nouvel essai possible
+    })(0);
+    carreaux[cle].catch(function () { delete carreaux[cle]; });
+    return carreaux[cle];
+  }
+  function carreauxDe(r) {
+    if (!r.cases) {
+      var b = emprise(r), l = [];
+      for (var x = Math.floor(b.getWest() / CX); x <= Math.floor(b.getEast() / CX); x++) for (var y = Math.floor(b.getSouth() / CY); y <= Math.floor(b.getNorth() / CY); y++) l.push([x, y]);
+      r.cases = l;
     }
-    return r.adresses;
+    return r.cases;
+  }
+  function emprise(r) { return r.b || (r.b = L.geoJSON(r.parcelles.map(function (p) { return { type: 'Feature', geometry: p.geometry, properties: {} }; })).getBounds()); }
+
+  /* Complète r.infos pour les couches demandées. Six requêtes à la fois. */
+  async function caracterise(liste, noms, avance) {
+    var aLire = {}, erreur = null, fait = 0;
+    liste.forEach(function (r) { noms.forEach(function (k) { if (!r.infos[k]) carreauxDe(r).forEach(function (c) { aLire[k + ':' + c[0] + ':' + c[1]] = [k, c[0], c[1]]; }); }); });
+    var file = Object.keys(aLire).map(function (x) { return aLire[x]; }), n = file.length;
+    async function ouvrier() {
+      for (var t; (t = file.shift()) && !erreur;) {
+        try { await lisCarreau(t[0], t[1], t[2]).catch(function () { return lisCarreau(t[0], t[1], t[2]); }); } // un nouvel essai
+        catch (e) { erreur = e; e.couche = COUCHES[t[0]].nom; }
+        if (avance) avance(++fait, n);
+      }
+    }
+    await Promise.all([1, 2, 3, 4, 5, 6].map(ouvrier));
+    if (erreur) throw erreur;
+    for (var i = 0; i < liste.length; i++) {
+      var r = liste[i], d = {};
+      for (var q = 0; q < noms.length; q++) {
+        var k = noms[q], vus = {}, l = [];
+        if (r.infos[k]) continue;
+        for (var c of carreauxDe(r)) (await lisCarreau(k, c[0], c[1])).forEach(function (o) { if (!vus[o.id]) { vus[o.id] = 1; l.push(o); } });
+        d[k] = l;
+      }
+      if (d.ban) { var m = emprise(r).getCenter(); r.infos.ban = adressesDe(r.parcelles, d.ban.map(function (x) { return x.properties; }), [m.lng, m.lat]); }
+      Object.assign(r.infos, caracteres(r.parcelles, d));
+      if (i % 40 === 39) await new Promise(function (ok) { setTimeout(ok); }); // laisse respirer la page
+    }
+  }
+  function adresses(r) { return caracterise([r], ['ban']).then(function () { return r.infos.ban; }); }
+  function faits(i) { // phrases courtes, pour la liste et la fiche
+    var l = [];
+    if (i.bati) l.push(i.bati.n ? 'Bâti ≈ ' + nf(i.bati.m2) + ' m²' : 'Non bâti');
+    if (i.route) l.push(i.route.route >= FACADE_MIN ? 'Bord de route ≈ ' + nf(i.route.route) + ' m' : i.route.chemin >= FACADE_MIN ? 'Bord de chemin ≈ ' + nf(i.route.chemin) + ' m' : 'En retrait des voies');
+    if (i.urba && i.urba.type) l.push('Zone ' + i.urba.libelle);
+    if (i.rpg && i.rpg.part >= 0.3) l.push('Culture PAC');
+    if (i.eau && i.eau.m != null && i.eau.m <= 35) l.push(i.eau.m ? 'Cours d\'eau à ' + i.eau.m + ' m' : 'Touche un cours d\'eau');
+    return l;
   }
   /* Ouvrent l'application sur téléphone, le site sinon. */
   function liensCarte(texte, lat, lon, parPoint) {
@@ -395,7 +580,7 @@ function adressesDe(parcelles, ban, centre) {
   });
 
   /* --- Recherche --- */
-  function etat(t, note, err) { $('etat').textContent = t; $('etat').className = err ? 'err' : ''; $('note').textContent = note || ''; }
+  function etat(t, note, err) { $('etat').textContent = t; $('etat').className = err ? 'err' : ''; $('note').textContent = note || ''; $('bilan').textContent = base ? t : ''; }
   function somme(g) { return g.reduce(function (s, p) { return s + p.contenance; }, 0); }
   function trie(l, S) {
     return l.sort(function (a, b) { return a.length - b.length || Math.abs(somme(a) - S) - Math.abs(somme(b) - S) || (a[0].idu < b[0].idu ? -1 : 1); });
@@ -407,7 +592,7 @@ function adressesDe(parcelles, ban, centre) {
     if (controle) controle.abort();
     controle = new AbortController();
     var signal = controle.signal, code, lim;
-    vide();
+    vide(); base = null;
     $('go').disabled = true;
     try {
       if (!commune && champ.value.trim().length > 1) { // commune tapée mais pas choisie dans la liste
@@ -420,7 +605,6 @@ function adressesDe(parcelles, ban, centre) {
       if (!S) { etat('Indique une surface, par exemple 1 250 m² ou 1,25 ha.', '', true); return $('surface').focus(); }
       code = commune.code;
       if (!/^[0-9][0-9AB][0-9]{3}$/.test(code)) throw new Error('code commune');
-      try { history.replaceState(null, '', '#' + new URLSearchParams({ commune: code, surface: S, ecart: pct, nb: nb })); } catch (e) { /* sans effet */ }
 
       etat('Recherche dans le cadastre de ' + commune.nom + '…');
       lim = bornes(S, pct);
@@ -442,27 +626,82 @@ function adressesDe(parcelles, ban, centre) {
       if (!seules.length && !groupes.length) { // rien : on propose les plus proches plutôt qu'une page vide
         var large = bornes(S, 20), r2 = await requete(filtre(code, large[0], large[1]), signal, 0);
         if (moi !== jeton) return;
-        seules = trie(r2.parcelles.map(function (p) { return [p]; }), S).slice(0, 5);
+        seules = r2.parcelles.map(function (p) { return [p]; });
         proches = seules.length > 0;
       }
-      var tous = trie(seules, S).concat(trie(groupes, S)), total = proches ? tous.length : r.total + groupes.length;
-      if (!tous.length) return etat('Aucune parcelle trouvée à ' + commune.nom + '.', note + 'Rien à moins de 20 % de ' + nf(S) + ' m². Vérifie la commune, ou cherche un terrain fait de plusieurs parcelles.');
-      var ou = ' à ' + commune.nom;
-      if (proches) { etat('Aucune parcelle' + (pct ? ' à ± ' + pct + ' %' : ' de ' + nf(S) + ' m² exactement') + ou + '.', note + 'Voici les plus proches.' + (nb === 1 ? ' Le terrain peut aussi réunir plusieurs parcelles : change « Terrain fait de ».' : '')); }
-      else {
-        var t = [];
-        if (r.total) t.push(pl(r.total, 'parcelle'));
-        if (groupes.length) t.push(pl(groupes.length, 'assemblage'));
-        if (groupes.length) note += 'Un assemblage réunit des parcelles qui se touchent. C\'est une piste : rien ne dit qu\'elles ont le même propriétaire. ';
-        if (total > MAX_LISTE) note += 'Seules les ' + MAX_LISTE + ' premières sont affichées : réduis l\'écart accepté.';
-        etat(t.join(' et ') + ou, note);
-      }
-      affiche(tous.slice(0, MAX_LISTE), S);
-      if (matchMedia('(max-width:760px)').matches) $('map').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      var tous = trie(seules, S).concat(trie(groupes, S));
+      base = { S: S, pct: pct, nb: nb, note: note, proches: proches, total: r.total, lus: r.parcelles.length,
+        liste: tous.map(function (g) { return { parcelles: g, surface: somme(g), ecart: ecart(g, S), S: S, infos: {} }; }) };
+      await applique(moi);
+      if (moi === jeton && resultats.length && matchMedia('(max-width:760px)').matches) $('map').scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) {
       if (moi === jeton && e.name !== 'AbortError') etat('Le service du cadastre ne répond pas.', 'Relance la recherche dans un instant. (' + e.message + ')', true);
     } finally { if (moi === jeton) $('go').disabled = false; }
   }
+
+  /* --- Filtres --- */
+  var base = null, CHAMPS = ['bati', 'route', 'ban', 'urba', 'rpg', 'eau', 'section'], MAX_ANALYSE = 1500;
+  function lisFiltres() {
+    var f = {}, n = 0;
+    CHAMPS.forEach(function (k) { var v = $('f-' + k).value.trim().toUpperCase().replace(/^0/, ''); if (k !== 'section') v = $('f-' + k).value; if (v) { f[k] = v; n++; } });
+    $('nbf').textContent = n ? '(' + n + ')' : '';
+    $('sans').disabled = !n;
+    f.n = n;
+    return f;
+  }
+  function memorise(f) {
+    if (!base || !commune) return;
+    var h = { commune: commune.code, surface: base.S, ecart: base.pct, nb: base.nb };
+    CHAMPS.forEach(function (k) { if (f[k]) h[k] = f[k]; });
+    try { history.replaceState(null, '', '#' + new URLSearchParams(h)); } catch (e) { /* sans effet */ }
+  }
+  /* Applique les filtres aux parcelles déjà trouvées, sans relancer la recherche. */
+  async function applique(moi) {
+    var b = base, f = lisFiltres(), S = b.S, ou = ' à ' + commune.nom, note = b.note, l = b.liste;
+    vide(); memorise(f);
+    if (!l.length) return etat('Aucune parcelle trouvée' + ou + '.', note + 'Rien à moins de 20 % de ' + nf(S) + ' m². Vérifie la commune, ou cherche un terrain fait de plusieurs parcelles.');
+    if (b.total > b.lus) note += 'Seules ' + nf(b.lus) + ' parcelles sur ' + nf(b.total) + ' ont été lues : réduis l\'écart accepté. ';
+    if (f.n) {
+      if (f.section) l = l.filter(function (r) { return passeFiltres({}, { section: f.section }, r.parcelles.map(function (p) { return p.section; })); });
+      if (l.length > MAX_ANALYSE) { note += 'Filtres appliqués aux ' + nf(MAX_ANALYSE) + ' premiers résultats sur ' + nf(l.length) + '. '; l = l.slice(0, MAX_ANALYSE); }
+      var noms = TOUTES.filter(function (k) { return f[k]; });
+      try {
+        etat('Application des filtres…');
+        await caracterise(l, noms, function (a, n) { if (moi === jeton) etat('Application des filtres : ' + Math.round(a / n * 100) + ' %'); });
+      } catch (e) {
+        if (moi === jeton) etat('Filtre impossible pour le moment.', 'Le service « ' + (e.couche || 'IGN') + ' » ne répond pas. Réessaie, ou retire ce filtre.', true);
+        return;
+      }
+      if (moi !== jeton) return;
+      if (f.urba && !l.some(function (r) { return r.infos.urba.type; })) note += 'Aucun zonage n\'est publié ici : commune sans PLU (règlement national d\'urbanisme, carte communale) ou PLU absent du Géoportail de l\'urbanisme. ';
+      l = l.filter(function (r) { return passeFiltres(r.infos, f, r.parcelles.map(function (p) { return p.section; })); });
+    }
+    var avant = b.liste.length;
+    if (!l.length) return etat('Aucun résultat ne passe les filtres' + ou + '.', note + nf(avant) + (avant > 1 ? ' parcelles correspondent' : ' parcelle correspond') + (b.proches ? ' à ± 20 %' : ' à la surface') + '. Retire un filtre ou élargis l\'écart accepté.');
+    if (b.proches) {
+      l = l.slice(0, 5);
+      etat('Aucune parcelle' + (b.pct ? ' à ± ' + b.pct + ' %' : ' de ' + nf(S) + ' m² exactement') + ou + '.', note + 'Voici les plus proches' + (f.n ? ' qui passent les filtres' : '') + '.' + (b.nb === 1 ? ' Le terrain peut aussi réunir plusieurs parcelles : change « Terrain fait de ».' : ''));
+    } else {
+      var n1 = l.filter(function (r) { return r.parcelles.length === 1; }).length, n2 = l.length - n1, t = [];
+      if (!f.n) n1 = Math.max(n1, b.total);
+      if (n1) t.push(pl(n1, 'parcelle'));
+      if (n2) t.push(pl(n2, 'assemblage'));
+      if (n2) note += 'Un assemblage réunit des parcelles qui se touchent. C\'est une piste : rien ne dit qu\'elles ont le même propriétaire. ';
+      if (l.length > MAX_LISTE) note += 'Seuls les ' + MAX_LISTE + ' premiers résultats sont affichés : ajoute un filtre ou réduis l\'écart accepté.';
+      etat(t.join(' et ') + (f.n ? ' sur ' + nf(avant) : '') + ou, note);
+    }
+    affiche(l.slice(0, MAX_LISTE));
+  }
+  function filtresChanges() {
+    lisFiltres();
+    if (!base || !commune) return; // pas encore de recherche : le filtre servira à la prochaine
+    var moi = ++jeton;
+    if (controle) controle.abort();
+    $('go').disabled = false;
+    applique(moi);
+  }
+  CHAMPS.forEach(function (k) { $('f-' + k).addEventListener('change', filtresChanges); });
+  $('sans').addEventListener('click', function () { CHAMPS.forEach(function (k) { $('f-' + k).value = ''; }); filtresChanges(); });
 
   function vide() { resultats = []; couches = []; choisi = -1; map.closePopup(); groupe.clearLayers(); $('liste').innerHTML = ''; $('outils').hidden = true; }
   function nom(p) { return (p.prefixe && p.prefixe !== '000' ? p.prefixe + ' ' : '') + p.section + ' ' + String(p.numero).replace(/^0+(?=\d)/, ''); }
@@ -473,8 +712,8 @@ function adressesDe(parcelles, ban, centre) {
   }
   var STYLE = { color: '#ffd23f', weight: 3, fillColor: '#ffd23f', fillOpacity: 0.22 }, STYLE_CHOISI = { color: '#ff3d2e', weight: 5, fillColor: '#ff3d2e', fillOpacity: 0.25 };
 
-  function affiche(l, S) {
-    resultats = l.map(function (g) { return { parcelles: g, surface: somme(g), ecart: ecart(g, S), S: S }; });
+  function affiche(l) {
+    resultats = l;
     couches = resultats.map(function (r, i) {
       var c = L.geoJSON(r.parcelles.map(function (p) { return { type: 'Feature', geometry: p.geometry, properties: {} }; }), { style: STYLE }).addTo(groupe);
       c.on('click', function (e) { L.DomEvent.stopPropagation(e); choisir(i); });
@@ -483,20 +722,24 @@ function adressesDe(parcelles, ban, centre) {
     });
     $('liste').innerHTML = resultats.map(function (r, i) {
       return '<li><button type="button" data-i="' + i + '" aria-pressed="false"><b>' + (i + 1) + '. ' + esc(titre(r.parcelles)) + '</b><span class="d">' + nf(r.surface) + ' m²</span>' +
-        '<small>' + (r.parcelles.length > 1 ? r.parcelles.map(function (p) { return nf(p.contenance); }).join(' + ') + ' m²' : 'Section ' + esc(r.parcelles[0].section)) + '</small><small class="d">' + r.ecart + '</small><span class="ad"></span></button></li>';
+        '<small>' + (r.parcelles.length > 1 ? r.parcelles.map(function (p) { return nf(p.contenance); }).join(' + ') + ' m²' : 'Section ' + esc(r.parcelles[0].section)) + '</small><small class="d">' + r.ecart + '</small><span class="ad"></span><span class="tags"></span></button></li>';
     }).join('');
     $('outils').hidden = false;
     if (l.length === 1) choisir(0); else toutVoir();
-    var lot = resultats, suivant = 0; // 30 premiers résultats, 4 requêtes à la fois
-    function une() {
-      var i = suivant++;
-      if (i >= Math.min(lot.length, 30) || lot !== resultats) return;
-      adresses(lot[i]).then(function (a) {
-        var z = lot === resultats && $('liste').querySelector('[data-i="' + i + '"] .ad');
-        if (z) z.textContent = a.exactes.length ? a.exactes[0].texte + (a.exactes.length > 1 ? ' (+ ' + (a.exactes.length - 1) + ')' : '') : 'Pas d\'adresse enregistrée';
-      }, function () {}).then(une);
-    }
-    for (var k = 0; k < 4; k++) une();
+    var lot = resultats; // adresse et caractéristiques des 30 premiers
+    (async function () {
+      for (var i = 0; i < Math.min(lot.length, 30) && lot === resultats; i += 6) {
+        var l6 = lot.slice(i, i + 6);
+        await Promise.all(TOUTES.map(function (k) { return caracterise(l6, [k]).catch(function () { /* couche muette : on affiche le reste */ }); }));
+        if (lot !== resultats) return;
+        l6.forEach(function (r, j) {
+          var b = $('liste').querySelector('[data-i="' + (i + j) + '"]'), a = r.infos.ban;
+          if (!b) return;
+          if (a) b.querySelector('.ad').textContent = a.exactes.length ? a.exactes[0].texte + (a.exactes.length > 1 ? ' (+ ' + (a.exactes.length - 1) + ')' : '') : 'Pas d\'adresse enregistrée';
+          b.querySelector('.tags').textContent = faits(r.infos).join(' · ');
+        });
+      }
+    })();
   }
   function toutVoir() { map.closePopup(); marque(-1); if (groupe.getLayers().length) map.fitBounds(groupe.getBounds(), { padding: [30, 30], maxZoom: 18, animate: false }); }
   function marque(i) {
@@ -509,14 +752,14 @@ function adressesDe(parcelles, ban, centre) {
     marque(i);
     var r = resultats[i], b = couches[i].getBounds(), c = b.getCenter(), ll = c.lng.toFixed(6) + ',' + c.lat.toFixed(6);
     // la fiche s'ouvre au-dessus de la parcelle, sans la cacher
-    map.fitBounds(b, { paddingTopLeft: [40, 270], paddingBottomRight: [40, 30], maxZoom: 19, animate: false });
+    map.fitBounds(b, { paddingTopLeft: [40, 300], paddingBottomRight: [40, 30], maxZoom: 19, animate: false });
     var el = document.createElement('div');
     el.className = 'pop';
-    el.innerHTML = '<h2>' + esc(titre(r.parcelles)) + '</h2><p><b>' + nf(r.surface) + ' m²</b> (' + r.ecart + ')</p><div class="adr">Recherche de l\'adresse…</div>' +
+    el.innerHTML = '<h2>' + esc(titre(r.parcelles)) + '</h2><p><b>' + nf(r.surface) + ' m²</b> (' + r.ecart + ')</p><div class="adr">Recherche de l\'adresse…</div><p class="faits"></p>' +
       '<p>Identifiant : ' + r.parcelles.map(function (p) { return esc(p.idu); }).join(', ') + '</p>' +
       '<p><a target="_blank" rel="noopener" href="https://www.geoportail.gouv.fr/carte?c=' + ll + '&z=19&permalink=yes">Voir sur Géoportail</a></p><button type="button">Copier la référence</button>';
     var bt = el.querySelector('button'), ref = commune.nom + ', ' + titre(r.parcelles) + ', ' + nf(r.surface) + ' m² (' + r.parcelles.map(function (p) { return p.idu; }).join(', ') + ')';
-    bt.onclick = function () { navigator.clipboard.writeText(ref + (r.trouvees && r.trouvees.exactes.length ? ', ' + r.trouvees.exactes.map(function (a) { return a.texte; }).join(' ; ') : '')).then(function () { bt.textContent = 'Copié'; }, function () { bt.textContent = 'Copie refusée'; }); };
+    bt.onclick = function () { navigator.clipboard.writeText(ref + (r.infos.ban && r.infos.ban.exactes.length ? ', ' + r.infos.ban.exactes.map(function (a) { return a.texte; }).join(' ; ') : '')).then(function () { bt.textContent = 'Copié'; }, function () { bt.textContent = 'Copie refusée'; }); };
     var pop = L.popup({ maxWidth: 290, autoPanPadding: [10, 10] }).setLatLng([b.getNorth(), c.lng]).setContent(el).openOn(map), zone = el.querySelector('.adr');
     adresses(r).then(function (a) {
       if (a.exactes.length) {
@@ -530,6 +773,10 @@ function adressesDe(parcelles, ban, centre) {
       }
     }, function () { zone.innerHTML = '<p>Le service des adresses ne répond pas.</p><p>Ouvrir l\'emplacement :' + liensCarte(titre(r.parcelles), c.lat, c.lng, true) + '</p>'; })
       .then(function () { if (pop.isOpen()) pop.update(); });
+    Promise.all(TOUTES.map(function (k) { return caracterise([r], [k]).catch(function () {}); })).then(function () {
+      el.querySelector('.faits').textContent = faits(r.infos).join(' · ');
+      if (pop.isOpen()) pop.update();
+    });
   }
   $('liste').addEventListener('click', function (e) {
     var b = e.target.closest('button');
@@ -547,11 +794,14 @@ function adressesDe(parcelles, ban, centre) {
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
   }
+  function champsInfos(i) { // vide = non lu
+    return [i.bati ? i.bati.m2 : '', i.route ? i.route.route : '', i.route ? i.route.chemin : '', i.urba ? i.urba.libelle || '' : '', i.rpg ? (i.rpg.part >= 0.3 ? 'oui' : 'non') : '', i.eau ? (i.eau.m == null ? '> 50' : i.eau.m) : ''];
+  }
   $('csv').addEventListener('click', function () {
-    var l = [['resultat', 'idu', 'section', 'numero', 'contenance_m2', 'surface_resultat_m2', 'longitude', 'latitude', 'adresses']];
+    var l = [['resultat', 'idu', 'section', 'numero', 'contenance_m2', 'surface_resultat_m2', 'longitude', 'latitude', 'adresses', 'bati_m2', 'bord_route_m', 'bord_chemin_m', 'zone_plu', 'culture_pac', 'cours_eau_m']];
     resultats.forEach(function (r, i) { r.parcelles.forEach(function (p) {
       var c = L.geoJSON(p.geometry).getBounds().getCenter();
-      l.push([i + 1, p.idu, p.section, p.numero, p.contenance, r.surface, c.lng.toFixed(6).replace('.', ','), c.lat.toFixed(6).replace('.', ','), r.trouvees ? r.trouvees.exactes.map(function (a) { return a.texte; }).join(' | ') : '']);
+      l.push([i + 1, p.idu, p.section, p.numero, p.contenance, r.surface, c.lng.toFixed(6).replace('.', ','), c.lat.toFixed(6).replace('.', ','), r.infos.ban ? r.infos.ban.exactes.map(function (a) { return a.texte; }).join(' | ') : ''].concat(champsInfos(r.infos)));
     }); });
     telecharge('csv', 'text/csv;charset=utf-8', '\ufeff' + l.map(function (x) { return x.join(';'); }).join('\r\n'));
   });
@@ -568,7 +818,9 @@ function adressesDe(parcelles, ban, centre) {
   /* --- Lien direct : #commune=50429&surface=1250 --- */
   var h = new URLSearchParams(location.hash.slice(1));
   if (/^[0-9][0-9AB][0-9]{3}$/.test(h.get('commune') || '') && h.get('surface')) {
-    ['ecart:tol', 'nb:nb'].forEach(function (x) { x = x.split(':'); var s = $(x[1]), v = h.get(x[0]); if ([].some.call(s.options, function (o) { return o.value === v; })) s.value = v; });
+    ['ecart:tol', 'nb:nb'].concat(CHAMPS.filter(function (k) { return k !== 'section'; }).map(function (k) { return k + ':f-' + k; })).forEach(function (x) { x = x.split(':'); var s = $(x[1]), v = h.get(x[0]); if ([].some.call(s.options, function (o) { return o.value === v; })) s.value = v; });
+    if (/^[0-9A-Z]{1,2}$/i.test(h.get('section') || '')) $('f-section').value = h.get('section');
+    if (lisFiltres().n) $('filtres').open = true;
     $('surface').value = h.get('surface'); $('surface').dispatchEvent(new Event('input'));
     json('https://geo.api.gouv.fr/communes/' + h.get('commune') + '?fields=nom,code,codesPostaux,codeDepartement').then(function (c) {
       prend({ nom: c.nom, code: c.code, cp: (c.codesPostaux || [])[0] || '', dep: c.codeDepartement }); cherche();

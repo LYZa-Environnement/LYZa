@@ -611,7 +611,13 @@ sans clé ni serveur.
   l'un ni l'autre, la page dit qu'il n'y a pas d'adresse et donne un repère.
   Recherche par emprise : filtrer sur `cad_parcelles` est trop lent. Liens Apple Plans
   et Google Maps.
-- **Lien direct** : `#commune=50429&surface=1250&ecart=0&nb=1`.
+- **Filtres** (`caracteres`, `passeFiltres`), appliqués aux parcelles trouvées, couches
+  lues par carreaux d'environ 1 km : bâti (BD TOPO, au moins 10 m² ou la moitié du
+  bâtiment dans la parcelle), bord de route ou de chemin (au moins 4 m de limite à moins
+  d'une demi-chaussée + 6 m de l'axe), adresse (BAN), zone du PLU majoritaire (GPU),
+  culture PAC (RPG, 30 % du terrain), cours d'eau à 35 m (fossés exclus), section.
+- **Lien direct** : `#commune=50429&surface=1250&ecart=0&nb=1`, plus les filtres
+  (`bati=non&route=route`).
 
 ## LYZa Vulnérabilité — `frontend/public/lyza-vulnerabilite.html`
 
