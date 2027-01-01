@@ -711,6 +711,12 @@ principal si le navigateur refuse le worker).
   grille de 40 à 50 m, seul l'écart à la nappe moyenne est reporté. Ne pas
   monter la surrelaxation au-delà de 1,5 (instable aux mailles de 10 m).
   Test : `t_saison.js` (à 0,1-0,3 m d'une solution explicite).
+- **Carte piézométrique** (`PiezoLayer`, couche `r_gwc`) : courbes d'égale
+  cote de la nappe modélisée et flèches de plus forte pente, dessinées sur un
+  canvas à chaque déplacement (écart entre courbes de 0,5 à 100 m selon le
+  zoom, flèches à partir du zoom 12 environ). À ne pas confondre avec le
+  « trajet de surface » de l'inspecteur, qui suit le relief (D8) et ignore
+  la nappe.
 - **Trajet souterrain** (`particles.js`, commande `track` du worker) : 2 000
   particules en marche aléatoire dans la nappe modélisée, vers l'aval
   (résurgences, cours d'eau, temps de séjour) ou l'amont (zone
