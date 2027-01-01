@@ -594,6 +594,20 @@ curseur, puis déplacement de la carte, puis zoom, puis un second
 déplacement — la ligne de séparation reste alignée avec le curseur à
 chaque étape.
 
+## LYZa Parcelle — `frontend/public/lyza-parcelle.html`
+
+Retrouver une parcelle à partir de sa commune et de sa surface. Page autonome,
+sans clé ni serveur.
+
+- **Source** : WFS de la Géoplateforme, `CADASTRALPARCELS.PARCELLAIRE_EXPRESS:parcelle`,
+  filtré côté serveur sur `code_insee` et `contenance` (surface cadastrale).
+  Paris, Lyon et Marseille portent le code de la ville entière.
+- **Surface** lue librement (`1 250`, `1,25 ha`, `1 ha 25 a 30 ca`), écart de 0 à
+  10 %. Si rien ne correspond, les 5 parcelles les plus proches à ± 20 %.
+- **Terrains de 2 ou 3 parcelles** : lecture de la commune (20 000 parcelles au
+  plus), voisinage = au moins 0,5 m de limite commune à 0,3 m près.
+- **Lien direct** : `#commune=50429&surface=1250&ecart=0&nb=1`.
+
 ## LYZa Vulnérabilité — `frontend/public/lyza-vulnerabilite.html`
 
 Outil cartographique autonome (même famille que LYZa Cartes et LYZa

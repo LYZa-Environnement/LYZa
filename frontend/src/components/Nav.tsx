@@ -12,6 +12,7 @@ const pages = [
 const outils = [
   { href: `${import.meta.env.BASE_URL}lyza-cartes.html`, label: 'LYZa Cartes', titre: 'Carte interactive des données publiques' },
   { href: `${import.meta.env.BASE_URL}lyza-maillage.html`, label: 'LYZa Maillage', titre: "Maillage d'investigation sur parcelles" },
+  { href: `${import.meta.env.BASE_URL}lyza-parcelle.html`, label: 'LYZa Parcelle', titre: 'Retrouver une parcelle par sa commune et sa surface' },
   { href: `${import.meta.env.BASE_URL}lyza-vulnerabilite.html`, label: 'LYZa Vulnérabilité', titre: 'Vulnérabilité des eaux souterraines et superficielles de la Manche' },
 ]
 
